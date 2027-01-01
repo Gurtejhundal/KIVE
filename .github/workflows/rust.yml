@@ -15,6 +15,9 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - run: rustup update stable --no-self-update
       - run: rustup default stable
       - run: rustup component add rustfmt clippy
@@ -22,8 +25,22 @@ jobs:
       - run: cargo fetch --locked
       - name: Check dependency licenses and attribution
         if: runner.os == 'Linux'
-        run: python3 .github/check_licenses.py
+        run: python .github/check_licenses.py
       - run: cargo build --workspace --locked --offline
+      - run: cargo build --workspace --release --locked --offline
       - run: cargo clippy --workspace --all-targets --locked --offline -- -D warnings
-      - name: Acceptance tests, seeded edit replay and doctests
+      - name: Acceptance tests, seeded edit replay, platform link tests and doctests
         run: cargo test --workspace --locked --offline -- --nocapture
+      - name: Install pinned Python MCP validation packages
+        run: python -m pip install --disable-pip-version-check "mcp==2.4.1" "jsonschema==4.26.0" "blake3==1.0.12"
+      - name: Independent MCP client, wire audit, compact mode and adaptive checks
+        shell: bash
+        run: |
+          python tests/mcp/independent_client.py --bin-dir target/release
+          python tests/mcp/independent_client.py --scoped --bin-dir target/release
+          python tests/mcp/audit_client.py --bin-dir target/release
+          python tests/mcp/audit_client.py --bin-dir target/release --scoped --metrics
+          python tests/mcp/audit_client.py --bin-dir target/release --scoped --strategy persistent --metrics
+          python tests/mcp/audit_client.py --bin-dir target/release --compact
+          python tests/mcp/demo.py --bin-dir target/release
+          python tests/mcp/adaptive.py --bin-dir target/release

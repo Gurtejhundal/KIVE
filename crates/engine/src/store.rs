@@ -3,12 +3,13 @@ use crate::workspace::is_link;
 use rusqlite::{
     params, Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::Path;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-const VERSION: &str = "python-flat-v2/ts-0.27.3/python-0.25.0/i64-v1";
+pub const VERSION: &str = "python-flat-v2/ts-0.27.3/python-0.25.0/i64-v1";
 const APPLICATION_ID: i64 = 0x4b453032;
 
 pub struct Memo {
@@ -19,9 +20,10 @@ pub struct Fact {
     pub module: String,
     pub memo: Memo,
     pub edges: Vec<String>,
+    pub needs_publish: bool,
 }
 
-pub fn open(root: &Path, path: &Path) -> Result<Connection, String> {
+pub fn validate_cache_path(root: &Path, path: &Path) -> Result<PathBuf, String> {
     let absolute = std::path::absolute(path).map_err(|_| "invalid cache path")?;
     let parent = absolute
         .parent()
@@ -32,18 +34,97 @@ pub fn open(root: &Path, path: &Path) -> Result<Connection, String> {
     if path.starts_with(root) {
         return Err("cache must be outside the workspace".into());
     }
-    if let Ok(meta) = fs::symlink_metadata(&path) {
-        if is_link(&meta) || !meta.is_file() {
-            return Err("unsafe cache path".into());
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            if meta.nlink() != 1 {
-                return Err("unsafe cache link".into());
-            }
+    validate_regular(&path)?;
+    for suffix in ["-journal", "-wal", "-shm"] {
+        let mut sidecar = path.as_os_str().to_owned();
+        sidecar.push(suffix);
+        validate_regular(Path::new(&sidecar))?;
+    }
+    Ok(path)
+}
+
+// SQLite reopens paths itself. The cache directory must still be private
+// and stable between this preflight and SQLite's own no-follow open.
+fn validate_regular(path: &Path) -> Result<(), String> {
+    let meta = match fs::symlink_metadata(path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(_) => return Err("cannot inspect cache path".into()),
+        Ok(m) => m,
+    };
+    if is_link(&meta) || !meta.is_file() {
+        return Err("unsafe cache path".into());
+    }
+    #[cfg(unix)]
+    if !crate::workspace::single_link(&meta) {
+        return Err("unsafe cache link".into());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(0x0020_0000)
+            .open(path)
+            .map_err(|_| "cannot inspect cache file")?;
+        if !crate::workspace::single_link(&file) {
+            return Err("unsafe cache link".into());
         }
     }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn process_sid() -> std::io::Result<Vec<u8>> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::{
+        Security::{GetLengthSid, GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER},
+        System::Threading::{GetCurrentProcess, OpenProcessToken},
+    };
+    let mut handle = std::ptr::null_mut();
+    // SAFETY: OpenProcessToken initializes a real handle on success. OwnedHandle
+    // closes it on all paths. The aligned buffer outlives the embedded SID.
+    unsafe {
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut handle) == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let token = OwnedHandle::from_raw_handle(handle);
+        let mut buffer = [0usize; 64];
+        let mut length = 0;
+        if GetTokenInformation(
+            token.as_raw_handle(),
+            TokenUser,
+            buffer.as_mut_ptr().cast(),
+            std::mem::size_of_val(&buffer) as u32,
+            &mut length,
+        ) == 0
+        {
+            return Err(std::io::Error::last_os_error());
+        }
+        let sid = (*buffer.as_ptr().cast::<TOKEN_USER>()).User.Sid;
+        Ok(std::slice::from_raw_parts(sid.cast::<u8>(), GetLengthSid(sid) as usize).to_vec())
+    }
+}
+
+fn workspace_id(root: &Path) -> rusqlite::Result<String> {
+    let mut identity = blake3::Hasher::new();
+    identity.update(root.as_os_str().as_encoded_bytes());
+    #[cfg(unix)]
+    {
+        // SAFETY: geteuid takes no arguments and has no preconditions.
+        identity.update(&unsafe { libc::geteuid() }.to_le_bytes());
+    }
+    #[cfg(windows)]
+    {
+        identity.update(b"\0windows-token-sid-v1\0");
+        identity.update(
+            &process_sid().map_err(|err| rusqlite::Error::ToSqlConversionFailure(Box::new(err)))?,
+        );
+    }
+    Ok(identity.finalize().to_hex().to_string())
+}
+
+pub fn open(root: &Path, path: &Path) -> Result<Connection, String> {
+    let path = validate_cache_path(root, path)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
@@ -53,7 +134,7 @@ pub fn open(root: &Path, path: &Path) -> Result<Connection, String> {
             .mode(0o600)
             .open(&path);
         if let Err(err) = created {
-            if err.kind() != std::io::ErrorKind::AlreadyExists {
+            if err.kind() != ErrorKind::AlreadyExists {
                 return Err(format!("cannot create cache: {err}"));
             }
         }
@@ -68,6 +149,21 @@ pub fn open(root: &Path, path: &Path) -> Result<Connection, String> {
     )
     .map_err(error)?;
     Ok(conn)
+}
+
+pub fn open_readonly(root: &Path, path: &Path) -> Result<Option<Connection>, String> {
+    let path = validate_cache_path(root, path)?;
+    match fs::symlink_metadata(&path) {
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err("cannot inspect cache path".into()),
+        Ok(_) => {}
+    }
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW;
+    let conn = Connection::open_with_flags(path, flags).map_err(error)?;
+    conn.busy_timeout(Duration::from_secs(10)).map_err(error)?;
+    conn.execute_batch("PRAGMA trusted_schema=OFF;")
+        .map_err(error)?;
+    Ok(Some(conn))
 }
 
 pub fn error(err: rusqlite::Error) -> String {
@@ -102,19 +198,7 @@ impl<'a> Store<'a> {
         } else if id != APPLICATION_ID {
             return Err("incompatible cache format".into());
         }
-        let mut identity = blake3::Hasher::new();
-        identity.update(root.as_os_str().as_encoded_bytes());
-        #[cfg(unix)]
-        {
-            // SAFETY: geteuid takes no arguments and has no preconditions.
-            identity.update(&unsafe { libc::geteuid() }.to_le_bytes());
-        }
-        #[cfg(windows)]
-        for var in ["USERDOMAIN", "USERNAME", "USERPROFILE"] {
-            identity.update(&[0]);
-            identity.update(std::env::var_os(var).unwrap_or_default().as_encoded_bytes());
-        }
-        let workspace = identity.finalize().to_hex().to_string();
+        let workspace = workspace_id(root).map_err(error)?;
         tx.execute(
             "INSERT OR IGNORE INTO scopes(workspace,branch,verifier) VALUES(?1,?2,?3)",
             params![workspace, branch, VERSION],
@@ -139,30 +223,37 @@ impl<'a> Store<'a> {
 
     // Walk old edges before discarding any of them. A dirty memo can still
     // save arithmetic after verification, but its old proof is no longer live.
-    pub fn invalidate(&self, changed: &[String]) -> rusqlite::Result<()> {
+    pub fn invalidate(&self, changed: &[String]) -> rusqlite::Result<usize> {
         if changed.is_empty() {
-            return Ok(());
+            return Ok(0);
         }
+        let mut invalidated = 0;
         for module in changed {
-            self.tx.execute(
-                "WITH RECURSIVE affected(symbol) AS (
+            invalidated += self.tx.prepare_cached("WITH RECURSIVE affected(symbol) AS (
                     SELECT symbol FROM facts WHERE scope=?1 AND module=?2
                     UNION
                     SELECT e.consumer FROM edges e JOIN affected a ON e.input=a.symbol WHERE e.scope=?1
                 )
-                UPDATE facts SET dirty=1 WHERE scope=?1 AND symbol IN affected",
+                UPDATE facts SET dirty=1 WHERE scope=?1 AND dirty=0 AND symbol IN affected")?.execute(
                 params![self.scope,module])?;
-            self.tx.execute(
-                "DELETE FROM files WHERE scope=?1 AND module=?2",
-                params![self.scope, module],
-            )?;
+            self.tx
+                .prepare_cached("DELETE FROM files WHERE scope=?1 AND module=?2")?
+                .execute(params![self.scope, module])?;
         }
-        self.tx.execute(
-            "DELETE FROM edges WHERE scope=?1 AND consumer IN
+        self.tx
+            .prepare_cached(
+                "DELETE FROM edges WHERE scope=?1 AND consumer IN
             (SELECT symbol FROM facts WHERE scope=?1 AND dirty=1)",
-            [self.scope],
-        )?;
-        Ok(())
+            )?
+            .execute([self.scope])?;
+        Ok(invalidated)
+    }
+
+    pub fn digest(&self, module: &str) -> rusqlite::Result<Option<String>> {
+        self.tx
+            .prepare_cached("SELECT digest FROM files WHERE scope=?1 AND module=?2")?
+            .query_row(params![self.scope, module], |r| r.get(0))
+            .optional()
     }
 
     pub fn digests(&self) -> rusqlite::Result<BTreeMap<String, String>> {
@@ -176,11 +267,13 @@ impl<'a> Store<'a> {
     pub fn analysis(&self, module: &str, digest: &str) -> Result<Option<Analysis>, String> {
         let row = self
             .tx
-            .query_row(
+            .prepare_cached(
                 "SELECT analysis,checksum FROM files WHERE scope=?1 AND module=?2 AND digest=?3",
-                params![self.scope, module, digest],
-                |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?)),
             )
+            .map_err(error)?
+            .query_row(params![self.scope, module, digest], |r| {
+                Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?))
+            })
             .optional()
             .map_err(error)?;
         let Some((bytes, checksum)) = row else {
@@ -201,67 +294,73 @@ impl<'a> Store<'a> {
         analysis: &Analysis,
     ) -> rusqlite::Result<()> {
         let bytes = serde_json::to_vec(analysis).unwrap();
-        self.tx.execute(
-            "INSERT INTO files(scope,module,digest,analysis,checksum) VALUES(?1,?2,?3,?4,?5)",
-            params![
+        self.tx
+            .prepare_cached(
+                "INSERT INTO files(scope,module,digest,analysis,checksum) VALUES(?1,?2,?3,?4,?5)",
+            )?
+            .execute(params![
                 self.scope,
                 module,
                 digest,
                 bytes,
                 file_checksum(digest, &bytes)
-            ],
-        )?;
+            ])?;
         Ok(())
     }
 
-    pub fn candidate(&self, key: &str) -> Result<Option<Memo>, String> {
+    pub fn candidate(&self, key: &str) -> Result<Option<(Memo, bool)>, String> {
         let row = self
             .tx
-            .query_row(
-                "SELECT signature,value,checksum FROM facts WHERE scope=?1 AND symbol=?2",
-                params![self.scope, key],
-                |row| {
-                    Ok((
-                        Memo {
-                            signature: row.get(0)?,
-                            value: row.get(1)?,
-                        },
-                        row.get::<_, String>(2)?,
-                    ))
-                },
+            .prepare_cached(
+                "SELECT signature,value,checksum,dirty FROM facts WHERE scope=?1 AND symbol=?2",
             )
+            .map_err(error)?
+            .query_row(params![self.scope, key], |row| {
+                Ok((
+                    Memo {
+                        signature: row.get(0)?,
+                        value: row.get(1)?,
+                    },
+                    row.get::<_, String>(2)?,
+                    row.get::<_, bool>(3)?,
+                ))
+            })
             .optional()
             .map_err(error)?;
-        let Some((memo, checksum)) = row else {
+        let Some((memo, checksum, dirty)) = row else {
             return Ok(None);
         };
         if memo.checksum() != checksum {
             return Err("corrupt cached fact".into());
         }
-        Ok(Some(memo))
+        Ok(Some((memo, dirty)))
     }
 
     pub fn publish(&self, facts: &BTreeMap<String, Fact>) -> rusqlite::Result<()> {
         for (key, fact) in facts {
+            // Clean, signature-matched rows would be no-op upserts. Dirty
+            // rows must still refresh their positional edges, even on reuse.
+            if !fact.needs_publish {
+                continue;
+            }
             let memo = &fact.memo;
-            let updated = self.tx.execute(
-                "INSERT INTO facts(scope,module,symbol,signature,value,checksum,dirty) VALUES(?1,?2,?3,?4,?5,?6,0)
+            let updated = self.tx.prepare_cached("INSERT INTO facts(scope,module,symbol,signature,value,checksum,dirty) VALUES(?1,?2,?3,?4,?5,?6,0)
                  ON CONFLICT(scope,symbol) DO UPDATE SET signature=excluded.signature,value=excluded.value,
                  checksum=excluded.checksum,dirty=0
-                 WHERE facts.dirty=1 OR facts.signature<>excluded.signature",
+                 WHERE facts.dirty=1 OR facts.signature<>excluded.signature")?.execute(
                 params![self.scope,fact.module,key,memo.signature,memo.value,memo.checksum()])?;
             if updated == 0 {
                 continue;
             }
-            self.tx.execute(
-                "DELETE FROM edges WHERE scope=?1 AND consumer=?2",
-                params![self.scope, key],
-            )?;
+            self.tx
+                .prepare_cached("DELETE FROM edges WHERE scope=?1 AND consumer=?2")?
+                .execute(params![self.scope, key])?;
             for (slot, input) in fact.edges.iter().enumerate() {
-                self.tx.execute(
-                    "INSERT INTO edges(scope,input,consumer,slot) VALUES(?1,?2,?3,?4)",
-                    params![self.scope, input, key, slot as i64],
-                )?;
+                self.tx
+                    .prepare_cached(
+                        "INSERT INTO edges(scope,input,consumer,slot) VALUES(?1,?2,?3,?4)",
+                    )?
+                    .execute(params![self.scope, input, key, slot as i64])?;
             }
         }
         Ok(())
@@ -280,4 +379,313 @@ impl Memo {
     fn checksum(&self) -> String {
         file_checksum(&self.signature, &self.value.to_le_bytes())
     }
+}
+
+pub struct CacheProvenance {
+    pub cache_state: &'static str,
+    pub cache_error: Option<String>,
+    pub stored_modules: Vec<String>,
+    pub added_modules: Vec<String>,
+    pub modified_modules: Vec<String>,
+    pub deleted_modules: Vec<String>,
+    pub changed_modules: Vec<String>,
+    pub stored_fact_count: u64,
+    pub dirty_fact_count: u64,
+    pub edge_count: u64,
+    pub symbol_provenance: Option<crate::SymbolProvenance>,
+}
+
+impl CacheProvenance {
+    pub fn empty(
+        cache_state: &'static str,
+        cache_error: Option<String>,
+        live_modules: &[String],
+        include_untracked_as_added: bool,
+        symbol: Option<&str>,
+    ) -> Self {
+        let added_modules = if include_untracked_as_added {
+            live_modules.to_vec()
+        } else {
+            Vec::new()
+        };
+        let changed_modules = added_modules.clone();
+        let symbol_provenance = symbol.map(|sym| crate::SymbolProvenance {
+            symbol: sym.to_owned(),
+            candidate_state: "unavailable",
+            unverified_candidate_only: true,
+            signature: None,
+            module_digest_status: "not_cached",
+            affected_by_changes: None,
+            direct_inputs: Vec::new(),
+            direct_dependents: Vec::new(),
+            transitive_dependents: Vec::new(),
+            note: crate::PROVENANCE_NOTE,
+        });
+        Self {
+            cache_state,
+            cache_error,
+            stored_modules: Vec::new(),
+            added_modules,
+            modified_modules: Vec::new(),
+            deleted_modules: Vec::new(),
+            changed_modules,
+            stored_fact_count: 0,
+            dirty_fact_count: 0,
+            edge_count: 0,
+            symbol_provenance,
+        }
+    }
+}
+
+fn is_busy_error(err: &rusqlite::Error) -> bool {
+    matches!(
+        err,
+        rusqlite::Error::SqliteFailure(inner, _)
+            if matches!(
+                inner.code,
+                rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
+            )
+    )
+}
+
+pub fn read_provenance(
+    conn: &Connection,
+    root: &Path,
+    branch: &str,
+    live_digests: &BTreeMap<String, String>,
+    symbol: Option<&str>,
+) -> CacheProvenance {
+    let live_modules: Vec<String> = live_digests.keys().cloned().collect();
+    match read_provenance_inner(conn, root, branch, live_digests, symbol) {
+        Ok(result) => result,
+        Err(err) if is_busy_error(&err) => {
+            CacheProvenance::empty("busy", Some(error(err)), &live_modules, false, symbol)
+        }
+        Err(err) => {
+            CacheProvenance::empty("corrupt", Some(error(err)), &live_modules, false, symbol)
+        }
+    }
+}
+
+fn read_provenance_inner(
+    conn: &Connection,
+    root: &Path,
+    branch: &str,
+    live_digests: &BTreeMap<String, String>,
+    symbol: Option<&str>,
+) -> rusqlite::Result<CacheProvenance> {
+    let live_modules: Vec<String> = live_digests.keys().cloned().collect();
+    let tx = conn.unchecked_transaction()?;
+    let id: i64 = tx.query_row("PRAGMA application_id", [], |r| r.get(0))?;
+    if id == 0 {
+        let objects: i64 = tx.query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))?;
+        let state = if objects == 0 {
+            "uninitialized"
+        } else {
+            "incompatible"
+        };
+        let detail = (objects != 0).then(|| "unrecognized SQLite database".to_owned());
+        return Ok(CacheProvenance::empty(
+            state,
+            detail,
+            &live_modules,
+            objects == 0,
+            symbol,
+        ));
+    }
+    if id != APPLICATION_ID {
+        return Ok(CacheProvenance::empty(
+            "incompatible",
+            Some("incompatible cache format".into()),
+            &live_modules,
+            false,
+            symbol,
+        ));
+    }
+    let workspace = workspace_id(root)?;
+    let scope: Option<i64> = tx
+        .query_row(
+            "SELECT id FROM scopes WHERE workspace=?1 AND branch=?2 AND verifier=?3",
+            params![workspace, branch, VERSION],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(scope) = scope else {
+        return Ok(CacheProvenance::empty(
+            "scope_missing",
+            None,
+            &live_modules,
+            true,
+            symbol,
+        ));
+    };
+
+    let mut stored_digests = BTreeMap::<String, String>::new();
+    {
+        let mut stmt = tx.prepare("SELECT module, digest FROM files WHERE scope=?1")?;
+        let rows = stmt.query_map([scope], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })?;
+        for row in rows {
+            let (module, digest) = row?;
+            stored_digests.insert(module, digest);
+        }
+    }
+    let stored_modules: Vec<String> = stored_digests.keys().cloned().collect();
+    let mut added_modules = Vec::new();
+    let mut modified_modules = Vec::new();
+    let mut deleted_modules = Vec::new();
+    let mut changed_set = BTreeSet::new();
+
+    for (name, digest) in live_digests {
+        match stored_digests.get(name) {
+            None => {
+                added_modules.push(name.clone());
+                changed_set.insert(name.clone());
+            }
+            Some(old) if old != digest => {
+                modified_modules.push(name.clone());
+                changed_set.insert(name.clone());
+            }
+            Some(_) => {}
+        }
+    }
+    for name in stored_digests.keys() {
+        if !live_digests.contains_key(name) {
+            deleted_modules.push(name.clone());
+            changed_set.insert(name.clone());
+        }
+    }
+
+    let (stored_fact_count, dirty_fact_count): (i64, i64) = tx.query_row(
+        "SELECT COUNT(*), COALESCE(SUM(dirty), 0) FROM facts WHERE scope=?1",
+        [scope],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let edge_count: i64 =
+        tx.query_row("SELECT COUNT(*) FROM edges WHERE scope=?1", [scope], |r| {
+            r.get(0)
+        })?;
+
+    let symbol_provenance = if let Some(sym) = symbol {
+        let fact_row: Option<(String, i64, String, i64)> = tx
+            .query_row(
+                "SELECT signature, value, checksum, dirty FROM facts WHERE scope=?1 AND symbol=?2",
+                params![scope, sym],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()?;
+        let (candidate_state, signature) = match fact_row {
+            None => ("absent", None),
+            Some((sig, val, checksum, dirty)) => {
+                let memo = Memo {
+                    signature: sig,
+                    value: val,
+                };
+                if memo.checksum() != checksum {
+                    ("corrupt", None)
+                } else if dirty != 0 {
+                    ("dirty_candidate", Some(memo.signature))
+                } else {
+                    ("clean_candidate", Some(memo.signature))
+                }
+            }
+        };
+
+        let module_name = sym.split_once('.').map(|(m, _)| m).unwrap_or(sym);
+        let module_digest_status = match (
+            stored_digests.get(module_name),
+            live_digests.get(module_name),
+        ) {
+            (None, _) => "not_cached",
+            (Some(_), None) => "missing_on_disk",
+            (Some(old), Some(cur)) if old == cur => "matches",
+            (Some(_), Some(_)) => "modified",
+        };
+
+        let direct_inputs = {
+            let mut stmt =
+                tx.prepare("SELECT input FROM edges WHERE scope=?1 AND consumer=?2 ORDER BY slot")?;
+            let rows = stmt.query_map(params![scope, sym], |r| r.get::<_, String>(0))?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        let direct_dependents = {
+            let mut stmt = tx.prepare(
+                "SELECT consumer FROM edges WHERE scope=?1 AND input=?2 ORDER BY consumer",
+            )?;
+            let rows = stmt.query_map(params![scope, sym], |r| r.get::<_, String>(0))?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        let transitive_dependents = {
+            let mut stmt = tx.prepare(
+                "WITH RECURSIVE downstream(symbol) AS (
+                    SELECT consumer FROM edges WHERE scope=?1 AND input=?2
+                    UNION
+                    SELECT e.consumer FROM edges e JOIN downstream d ON e.input=d.symbol WHERE e.scope=?1
+                )
+                SELECT symbol FROM downstream ORDER BY symbol",
+            )?;
+            let rows = stmt.query_map(params![scope, sym], |r| r.get::<_, String>(0))?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        let upstream_symbols = {
+            let mut stmt = tx.prepare(
+                "WITH RECURSIVE upstream(symbol) AS (
+                    SELECT input FROM edges WHERE scope=?1 AND consumer=?2
+                    UNION
+                    SELECT e.input FROM edges e JOIN upstream u ON e.consumer=u.symbol WHERE e.scope=?1
+                )
+                SELECT symbol FROM upstream",
+            )?;
+            let rows = stmt.query_map(params![scope, sym], |r| r.get::<_, String>(0))?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+
+        let mut affected = candidate_state == "dirty_candidate"
+            || candidate_state == "corrupt"
+            || changed_set.contains(module_name);
+        if !affected && !upstream_symbols.is_empty() {
+            let dirty_symbols: BTreeSet<String> = {
+                let mut stmt = tx.prepare("SELECT symbol FROM facts WHERE scope=?1 AND dirty=1")?;
+                let rows = stmt.query_map([scope], |r| r.get::<_, String>(0))?;
+                rows.collect::<rusqlite::Result<BTreeSet<_>>>()?
+            };
+            for up in &upstream_symbols {
+                let up_mod = up.split_once('.').map(|(m, _)| m).unwrap_or(up);
+                if changed_set.contains(up_mod) || dirty_symbols.contains(up) {
+                    affected = true;
+                    break;
+                }
+            }
+        }
+
+        Some(crate::SymbolProvenance {
+            symbol: sym.to_owned(),
+            candidate_state,
+            unverified_candidate_only: true,
+            signature,
+            module_digest_status,
+            affected_by_changes: Some(affected),
+            direct_inputs,
+            direct_dependents,
+            transitive_dependents,
+            note: crate::PROVENANCE_NOTE,
+        })
+    } else {
+        None
+    };
+
+    Ok(CacheProvenance {
+        cache_state: "present",
+        cache_error: None,
+        stored_modules,
+        added_modules,
+        modified_modules,
+        deleted_modules,
+        changed_modules: changed_set.into_iter().collect(),
+        stored_fact_count: stored_fact_count.max(0) as u64,
+        dirty_fact_count: dirty_fact_count.max(0) as u64,
+        edge_count: edge_count.max(0) as u64,
+        symbol_provenance,
+    })
 }

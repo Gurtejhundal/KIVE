@@ -1,5 +1,5 @@
 use clap::{Parser, Subcommand};
-use kive_core::{reset_cache, run_query, Request, Response};
+use kive_core::{reset_cache, Request, Response, Session, Strategy};
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -19,6 +19,15 @@ struct Cli {
     /// Bypass SQLite, even if --db is set
     #[arg(long, global = true)]
     fresh: bool,
+    /// Execution policy: fresh, persistent (requires --db), or experimental auto (optional cache)
+    #[arg(long, global = true)]
+    strategy: Option<Strategy>,
+    /// Limit fact validation to reachable modules (other modules are outside the claim)
+    #[arg(long, global = true)]
+    scoped: bool,
+    /// Allow 20,000 directory entries and 10,000 modules (4 MiB total unchanged)
+    #[arg(long, global = true)]
+    large_workspace: bool,
     /// Write JSON counters to stderr
     #[arg(long, global = true)]
     stats: bool,
@@ -52,6 +61,10 @@ fn main() -> ExitCode {
         },
         Operation::InspectFact { symbol } => Request::InspectFact { symbol },
         Operation::CacheReset => {
+            if cli.strategy.is_some() {
+                eprintln!("cache-reset does not accept --strategy");
+                return ExitCode::FAILURE;
+            }
             let Some(path) = cli.db.as_deref().filter(|_| !cli.fresh) else {
                 eprintln!("cache-reset requires --db and cannot use --fresh");
                 return ExitCode::FAILURE;
@@ -65,7 +78,24 @@ fn main() -> ExitCode {
             };
         }
     };
-    let (response, stats) = run_query(&cli.root, request, cli.db.as_deref().filter(|_| !cli.fresh));
+    let session = match Session::new(
+        cli.root,
+        cli.db,
+        kive_core::QueryOptions {
+            scoped: cli.scoped,
+            large_workspace: cli.large_workspace,
+            metrics: cli.stats,
+        },
+        cli.fresh,
+        cli.strategy,
+    ) {
+        Ok(session) => session,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let (response, stats, _) = session.query(request);
     if cli.stats {
         eprintln!("{}", serde_json::to_string(&stats).unwrap());
     }

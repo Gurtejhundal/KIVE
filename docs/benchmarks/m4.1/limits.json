@@ -1,0 +1,18 @@
+[
+  {
+    "modules": 750,
+    "shape": "fan_in",
+    "status": "unknown",
+    "reason": "expression depth or traversal limit exceeded",
+    "value": null,
+    "expected": 749
+  },
+  {
+    "modules": 2500,
+    "shape": "chained",
+    "status": "verified",
+    "reason": null,
+    "value": 119,
+    "expected": 119
+  }
+]

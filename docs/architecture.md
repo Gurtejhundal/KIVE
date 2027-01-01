@@ -37,4 +37,12 @@ The [contracts crate](../crates/contracts/src/lib.rs) defines the first static i
 | Serialization and runtime | Serde and Tokio |
 | Agent tools | Clap CLI and MCP |
 
-Petgraph, Notify and Tokio are conditional. MCP is planned. The initial contracts crate has no third-party dependencies. File events are hints. Recheck digests even if no event arrived. See the [edit walkthrough](timeout-walkthrough.md).
+Petgraph and Notify remain conditional. `kive-mcp` provides read-only MCP stdio access via `rmcp` and Tokio in a separate crate above `kive-core`. The initial contracts crate has no third-party dependencies. File events are hints. Recheck digests even if no event arrived. See the [edit walkthrough](timeout-walkthrough.md) and [M3 MCP guide](m3.md).
+
+## Implemented observation policies
+
+Both front ends use `kive_core::run_with_options`. Full observation is the default. M4 can opt into current binding discovery followed by a second observation of all attempted modules for static facts. A partial index never proves that untouched files were deleted. SQLite recursive traversal handles invalidation. No background watcher is required. Windows persistence uses the process token SID. For details see the [M3 audit](m3-audit.md), [M4 design](m4-architecture.md) and [consistency boundary](m4-consistency-model.md).
+
+## M4.1 execution selection and M4.2 stabilization
+
+The core `Session` binds workspace, cache, query options and bounded cost history. Verification scope is an input. The selector chooses optional database participation only. Existing APIs still use fixed execution. M4.2 adds `Plan`, `Session::plan` and `Session::execute_plan` so `kive-mcp` locks strategy selection before acquiring permits and queues the single SQLite writer permit only for planned `persistent` calls. Scoped discovery (`scoped.rs`) deduplicates queued `(module, name)` pairs before checking `MAX_VISITS` so duplicate references cannot diverge from full mode early. `kive-mcp` adds opt-in `--compact` and tightened `outputSchema` definitions. [Architecture](m4.1-architecture.md) · [Cost model](m4.1-cost-model.md) · [Consistency](m4.1-consistency-model.md) · [M4.2 results](benchmarks/m4.2-results.md) · [Handover](handover.md) · [Takeover findings](decisions/takeover-audit-2027-01-01.md)
