@@ -10,6 +10,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 import os
 import platform
 import random
@@ -26,7 +27,14 @@ from tasks import TaskSpec, build_tasks
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURES_M1 = REPO_ROOT / "fixtures" / "m1"
-ALL_ARMS = ("A_native", "B_kive_fresh_scoped", "C_kive_persistent_scoped", "D_kive_adaptive_scoped", "E_file_cache")
+ALL_ARMS = (
+    "A_native",
+    "B_kive_fresh_scoped",
+    "C_kive_persistent_scoped",
+    "D_kive_adaptive_scoped",
+    "E_file_cache",
+    "F_kive_minimal_tiered",
+)
 
 
 def _balanced_sum(terms: list[str]) -> str:
@@ -91,9 +99,17 @@ def verify_evidence(root: Path, evidence: list[dict[str, Any]], expected_rel: tu
         a, b = e.get("start_byte"), e.get("end_byte")
         if e.get("digest") != dig:
             return False, True
-        if not isinstance(a, int) or not isinstance(b, int) or raw[a:b].decode("utf-8", errors="replace") != e.get("source"):
+        if type(a) is not int or type(b) is not int or not 0 <= a < b <= len(raw):
             return False, True
-        if e.get("line") != raw[:a].count(b"\n") + 1 or e.get("end_line") != raw[:b].count(b"\n") + 1:
+        try:
+            source = raw[a:b].decode("utf-8")
+        except UnicodeDecodeError:
+            return False, True
+        if source != e.get("source"):
+            return False, True
+        if type(e.get("line")) is not int or type(e.get("end_line")) is not int:
+            return False, True
+        if e["line"] != raw[:a].count(b"\n") + 1 or e["end_line"] != raw[:b].count(b"\n") + 1:
             return False, True
     return True, False
 
@@ -118,22 +134,30 @@ def grade(task: TaskSpec, root: Path, status: str, value: int | None, evidence: 
             status == "provenance"
             and isinstance(sp, dict)
             and sp.get("symbol") == task.expected_symbol_field
+            and sp.get("unverified_candidate_only") is True
+            and sp.get("candidate_state") in ("clean_candidate", "dirty_candidate")
+            and all(type(sp.get(k)) is type(v) and sp[k] == v for k, v in task.extra.items())
+            and value is None and not evidence
+            and "value" not in raw_resp
             and "value" not in sp
         )
         evidence_correct = task_correct
-        stale_reuse = isinstance(sp, dict) and "value" in sp
+        stale_reuse = value is not None or raw_resp.get("value") is not None or (
+            isinstance(sp, dict) and sp.get("value") is not None
+        )
     elif task.expected_status == "source":
         ev_ok, ev_stale = verify_evidence(root, evidence, task.expected_evidence_rel)
         task_correct = status == "source" and ev_ok
         evidence_correct = ev_ok
         stale_reuse = ev_stale
     elif task.expected_status == "verified":
-        val_ok = status == "verified" and value == task.expected_value
+        val_ok = status == "verified" and type(value) is int and value == task.expected_value
         ev_ok, ev_stale = verify_evidence(root, evidence, task.expected_evidence_rel)
         if task.expected_line_0 is not None and evidence:
             ev_ok = ev_ok and evidence[0].get("line") == task.expected_line_0
             if evidence[0].get("line") != task.expected_line_0:
                 ev_stale = True
+        ev_ok = ev_ok and evidence[-1].get("symbol") == task.target
         task_correct = val_ok and ev_ok
         evidence_correct = ev_ok
         stale_reuse = (status == "verified" and not val_ok) or ev_stale
@@ -149,6 +173,8 @@ def grade(task: TaskSpec, root: Path, status: str, value: int | None, evidence: 
 def make_mcp_args(arm: str, root: Path, db: Path, budget: int, compact: bool) -> list[str] | None:
     if arm == "A_native" or arm == "E_file_cache":
         return None
+    if arm == "F_kive_minimal_tiered":
+        return ["--root", str(root), "--scoped", "--minimal", "--strategy", "tiered", "--db", str(db), "--max-bytes", str(budget)]
     args = ["--root", str(root), "--scoped", "--max-bytes", str(budget)]
     if compact:
         args.append("--compact")
@@ -181,11 +207,13 @@ def run_single(
         db = tmp_path / "cache.sqlite"
         mcp_args = make_mcp_args(arm, root, db, budget, compact)
         file_cache: dict[str, Any] | None = {} if arm == "E_file_cache" else None
-        mcp = KiveMcpSession(binary, mcp_args, timeout_sec) if mcp_args is not None else None
+        mcp = None
         error_msg = None
         timed_out = False
         t_start = time.perf_counter_ns()
         try:
+            if mcp_args is not None:
+                mcp = KiveMcpSession(binary, mcp_args, timeout_sec)
             ctx = ArmContext(arm=arm, root=root, mcp=mcp, file_cache=file_cache)
             if task.pre_query:
                 seed_task = {
@@ -246,11 +274,13 @@ def run_single(
             "tool_calls": outcome.tool_calls if outcome else {},
             "tool_call_count": sum(outcome.tool_calls.values()) if outcome else 0,
             "tool_definition_bytes": outcome.tool_definition_bytes if outcome else 0,
+            "model_facing_tool_def_bytes": outcome.model_facing_tool_def_bytes if outcome else 0,
             "tool_response_bytes": outcome.tool_response_bytes if outcome else 0,
-            "source_bytes_read": outcome.source_bytes_read if outcome else 0,
+            "model_facing_tool_resp_bytes": outcome.model_facing_tool_resp_bytes if outcome else 0,
+            "source_bytes_read": outcome.source_bytes_read if outcome else None,
             "fallback_reads": outcome.fallback_reads if outcome else 0,
-            "parses": outcome.parses if outcome else 0,
-            "reused_facts": outcome.reused_facts if outcome else 0,
+            "parses": outcome.parses if outcome else None,
+            "reused_facts": outcome.reused_facts if outcome else None,
             "verification_ms": round(outcome.verification_ms, 3) if (outcome and outcome.verification_ms is not None) else None,
             "end_to_end_ms": round(e2e_ms, 3),
             "local_compute_ms": round(outcome.local_compute_ms, 3) if outcome else round(e2e_ms, 3),
@@ -266,7 +296,7 @@ def run_single(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run offline M5 benchmark infrastructure (mock adapter).")
-    parser.add_argument("--bin-dir", type=Path, default=REPO_ROOT / "target" / "release")
+    parser.add_argument("--bin-dir", type=Path)
     parser.add_argument("--profile", default="release", choices=["release", "debug"])
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--trials", type=int, default=3)
@@ -277,7 +307,11 @@ def main() -> None:
     parser.add_argument("--arms", nargs="+", default=list(ALL_ARMS), choices=list(ALL_ARMS))
     args = parser.parse_args()
 
-    binary = args.bin_dir.resolve() / f"kive-mcp{EXE_SUFFIX}"
+    if args.trials <= 0 or args.budget_bytes <= 0 or not 0 < args.timeout_sec < math.inf:
+        parser.error("expected positive trials, budget and finite timeout")
+    if len(set(args.arms)) != len(args.arms):
+        parser.error("duplicate arms")
+    binary = (args.bin_dir or REPO_ROOT / "target" / args.profile).resolve() / f"kive-mcp{EXE_SUFFIX}"
     if not binary.is_file():
         raise SystemExit(f"Missing binary: {binary}")
 
@@ -285,6 +319,8 @@ def main() -> None:
     rng = random.Random(args.seed)
     adapter = MockDeterministicAdapter()
     args.out.mkdir(parents=True, exist_ok=True)
+    if any(args.out.iterdir()):
+        parser.error("choose an empty output directory to preserve previous results")
 
     meta = {
         "mode": "offline_mock_adapter_only",
@@ -292,6 +328,8 @@ def main() -> None:
         "seed": args.seed,
         "trials": args.trials,
         "task_count": len(tasks),
+        "task_ids": [task.task_id for task in tasks],
+        "timeout_sec": args.timeout_sec,
         "arms": args.arms,
         "compact": args.compact,
         "budget_bytes": args.budget_bytes,
@@ -300,7 +338,9 @@ def main() -> None:
         "platform": platform.platform(),
         "cpus": os.cpu_count(),
     }
-    (args.out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    with (args.out / "meta.json").open("x", encoding="utf-8") as f:
+        json.dump(meta, f, indent=2)
+        f.write("\n")
 
     rows = []
     for trial in range(args.trials):
@@ -323,7 +363,7 @@ def main() -> None:
                 )
 
     jsonl_path = args.out / "raw.jsonl"
-    with jsonl_path.open("w", encoding="utf-8") as f:
+    with jsonl_path.open("x", encoding="utf-8") as f:
         for row in rows:
             f.write(json.dumps(row) + "\n")
 

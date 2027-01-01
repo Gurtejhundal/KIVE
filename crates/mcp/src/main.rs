@@ -23,7 +23,7 @@ struct Cli {
     /// Bypass SQLite even if --db is set
     #[arg(long)]
     fresh: bool,
-    /// Execution policy: fresh, persistent (requires --db), or experimental auto (optional cache)
+    /// Execution policy: fresh, persistent (requires --db), or memory, experimental auto or tiered (optional cache)
     #[arg(long)]
     strategy: Option<kive_core::Strategy>,
     /// Limit fact validation to reachable modules (other modules are outside the claim)
@@ -38,6 +38,9 @@ struct Cli {
     /// Omit non-essential diagnostics.stats unless --metrics is set (preserves all evidence and status fields)
     #[arg(long)]
     compact: bool,
+    /// Experimental single-tool minimal MCP interface with progressive evidence refs (cannot combine with --compact)
+    #[arg(long)]
+    minimal: bool,
     /// Default and maximum UTF-8 byte budget for serialized MCP tool payloads
     #[arg(long, default_value_t = 16384)]
     max_bytes: usize,
@@ -47,6 +50,9 @@ fn configure(cli: Cli) -> Result<KiveServerOptions, String> {
     if cli.max_bytes == 0 {
         return Err("--max-bytes must be at least 1".into());
     }
+    if cli.minimal && cli.compact {
+        return Err("--minimal cannot be combined with --compact".into());
+    }
     let root = cli
         .root
         .canonicalize()
@@ -54,11 +60,13 @@ fn configure(cli: Cli) -> Result<KiveServerOptions, String> {
     if !root.is_dir() {
         return Err("workspace root must be a directory".into());
     }
-    let db = match cli
-        .db
-        .as_deref()
-        .filter(|_| !cli.fresh && cli.strategy != Some(kive_core::Strategy::Fresh))
-    {
+    let db = match cli.db.as_deref().filter(|_| {
+        !cli.fresh
+            && !matches!(
+                cli.strategy,
+                Some(kive_core::Strategy::Fresh | kive_core::Strategy::Memory)
+            )
+    }) {
         Some(path) => Some(validate_cache_path(&root, path)?),
         None => None,
     };
@@ -80,6 +88,7 @@ fn configure(cli: Cli) -> Result<KiveServerOptions, String> {
         max_bytes: cli.max_bytes,
         metrics: cli.metrics,
         compact: cli.compact,
+        minimal: cli.minimal,
     })
 }
 

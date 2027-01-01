@@ -1057,3 +1057,285 @@ fn compact_mode_preserves_evidence_and_reduces_payload_bytes() {
     );
     compact.close();
 }
+
+#[test]
+fn minimal_mode_single_tool_progressive_evidence_and_stale_ref_rejection() {
+    let f = Fixture::new();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_kive-mcp"));
+    cmd.arg("--root")
+        .arg(&f.root)
+        .arg("--minimal")
+        .arg("--scoped")
+        .arg("--strategy")
+        .arg("tiered")
+        .arg("--db")
+        .arg(&f.db);
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stdin = child.stdin.take().unwrap();
+    let stdout = BufReader::new(child.stdout.take().unwrap());
+    let mut c = McpClient {
+        child,
+        stdin,
+        stdout,
+        next_id: 1,
+    };
+    c.initialize();
+
+    let list = c.request("tools/list", None);
+    let list_wire = serde_json::to_vec(&list).unwrap().len();
+    let tools = list["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 1);
+    assert_eq!(tools[0]["name"], "kive");
+    assert!(tools[0].get("outputSchema").is_none());
+    assert!(
+        list_wire < 1500,
+        "minimal tools/list wire {list_wire} must be <1500"
+    );
+
+    // 1. Default op (fact) returns tiny text-only response with no structuredContent duplicate.
+    let fact_reply = c.request(
+        "tools/call",
+        Some(json!({ "name": "kive", "arguments": { "q": "session.TTL_SECONDS" } })),
+    );
+    let fact_res = &fact_reply["result"];
+    assert_eq!(fact_res["isError"], false);
+    assert!(fact_res.get("structuredContent").is_none());
+    let fact_text = fact_res["content"][0]["text"].as_str().unwrap();
+    assert!(
+        fact_text.len() < 600,
+        "minimal fact payload {} >= 600",
+        fact_text.len()
+    );
+    let fact: Value = serde_json::from_str(fact_text).unwrap();
+    assert_eq!(fact["status"], "verified");
+    assert_eq!(fact["value"], 1800);
+    let ref_id = fact["ref"].as_str().unwrap().to_owned();
+    assert!(
+        !f.db.exists(),
+        "cheap query under tiered must not create SQLite"
+    );
+
+    // 2. Progressive evidence retrieval succeeds with exact live spans.
+    let ev_reply = c.request(
+        "tools/call",
+        Some(json!({ "name": "kive", "arguments": { "op": "e", "q": ref_id } })),
+    );
+    let ev: Value =
+        serde_json::from_str(ev_reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(ev["status"], "evidence");
+    assert_eq!(ev["value"], 1800);
+    for entry in ev["evidence"].as_array().unwrap() {
+        exact(&f.root, entry);
+    }
+
+    // 3. Comment-only edit keeps value 1800 but MUST invalidate the old ref digest.
+    f.write("settings", "# shifted\nMINUTES = 30\n");
+    let stale_reply = c.request(
+        "tools/call",
+        Some(json!({ "name": "kive", "arguments": { "op": "e", "q": ref_id } })),
+    );
+    assert_eq!(stale_reply["result"]["isError"], true);
+    let stale: Value = serde_json::from_str(
+        stale_reply["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(stale["status"], "unknown");
+
+    // 4. Value change + import switch + deletion all stay exact and never reuse stale refs.
+    f.write("defaults", "MINUTES = 45\n");
+    f.write(
+        "session",
+        "from defaults import MINUTES\nTTL_SECONDS = MINUTES * 60\n",
+    );
+    let fact2_reply = c.request(
+        "tools/call",
+        Some(json!({ "name": "kive", "arguments": { "op": "f", "q": "session.TTL_SECONDS" } })),
+    );
+    let fact2: Value = serde_json::from_str(
+        fact2_reply["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(fact2["value"], 2700);
+    let ref2 = fact2["ref"].as_str().unwrap().to_owned();
+    f.delete("defaults");
+    let del_reply = c.request(
+        "tools/call",
+        Some(json!({ "name": "kive", "arguments": { "op": "e", "q": ref2 } })),
+    );
+    assert_eq!(del_reply["result"]["isError"], true);
+
+    // 5. Source search and provenance remain accessible through the single minimal tool.
+    let src_reply = c.request(
+        "tools/call",
+        Some(json!({ "name": "kive", "arguments": { "op": "s", "q": "payment", "d": 1 } })),
+    );
+    let src: Value =
+        serde_json::from_str(src_reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(src["status"], "source");
+    assert_eq!(src["excerpts"].as_array().unwrap().len(), 2);
+
+    let prov_reply = c.request(
+        "tools/call",
+        Some(json!({ "name": "kive", "arguments": { "op": "p" } })),
+    );
+    let prov: Value =
+        serde_json::from_str(prov_reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(prov["status"], "provenance");
+
+    // 6. Unknown tool name rejected cleanly.
+    let err = c.request(
+        "tools/call",
+        Some(json!({ "name": "inspect_fact", "arguments": { "symbol": "session.TTL_SECONDS" } })),
+    );
+    assert!(err.get("error").is_some());
+
+    c.close();
+
+    // 7. --minimal and --compact cannot be combined.
+    let status = Command::new(env!("CARGO_BIN_EXE_kive-mcp"))
+        .arg("--root")
+        .arg(&f.root)
+        .arg("--minimal")
+        .arg("--compact")
+        .output()
+        .unwrap();
+    assert!(!status.status.success());
+}
+
+#[test]
+fn minimal_inline_evidence_eviction_concurrency_and_cancel_code() {
+    let f = Fixture::new();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_kive-mcp"));
+    cmd.arg("--root")
+        .arg(&f.root)
+        .arg("--minimal")
+        .arg("--scoped")
+        .arg("--strategy")
+        .arg("tiered")
+        .arg("--db")
+        .arg(&f.db);
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stdin = child.stdin.take().unwrap();
+    let stdout = BufReader::new(child.stdout.take().unwrap());
+    let mut c = McpClient {
+        child,
+        stdin,
+        stdout,
+        next_id: 1,
+    };
+    c.initialize();
+
+    // 1. Optional inline evidence (`e: true`) returns fact + verified evidence in one response.
+    let inline_reply = c.request(
+        "tools/call",
+        Some(json!({
+            "name": "kive",
+            "arguments": { "op": "f", "q": "session.TTL_SECONDS", "e": true }
+        })),
+    );
+    let res = &inline_reply["result"];
+    assert_eq!(res["isError"], false);
+    assert!(res.get("structuredContent").is_none());
+    let body: Value = serde_json::from_str(res["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(body["status"], "verified");
+    assert_eq!(body["value"], 1800);
+    let first_ref = body["ref"].as_str().unwrap().to_owned();
+    assert_eq!(body["evidence"].as_array().unwrap().len(), 3);
+    for entry in body["evidence"].as_array().unwrap() {
+        exact(&f.root, entry);
+    }
+
+    // 2. `e: true` rejected on non-`f` operations.
+    let bad_e = c.request(
+        "tools/call",
+        Some(json!({ "name": "kive", "arguments": { "op": "s", "q": "payment", "e": true } })),
+    );
+    assert_eq!(bad_e["error"]["code"], -32602);
+
+    // 3. Eviction past 256 refs invalidates the earliest ref cleanly.
+    for _ in 0..256 {
+        let id = c.next_id;
+        c.next_id += 1;
+        c.send_json(&json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": "tools/call",
+            "params": { "name": "kive", "arguments": { "q": "session.TTL_SECONDS" } }
+        }));
+    }
+    for _ in 0..256 {
+        let rep = c.read_json();
+        assert!(rep.get("error").is_none(), "{rep}");
+    }
+    let evicted = c.request(
+        "tools/call",
+        Some(json!({ "name": "kive", "arguments": { "op": "e", "q": first_ref } })),
+    );
+    assert_eq!(evicted["result"]["isError"], true);
+    let ev_body: Value =
+        serde_json::from_str(evicted["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(ev_body["status"], "unknown");
+
+    // 4. Malformed ref / unsupported query fail conservatively.
+    let bad_ref = c.request(
+        "tools/call",
+        Some(json!({ "name": "kive", "arguments": { "op": "e", "q": "nonexistent" } })),
+    );
+    assert_eq!(bad_ref["result"]["isError"], true);
+    c.close();
+
+    // 5. Request cancellation under external SQLite writer lock returns -32800.
+    let _ = Connection::open(&f.db).unwrap().execute_batch("SELECT 1");
+    let mut seed = McpClient::spawn(&f.root, Some(&f.db), false, None);
+    seed.initialize();
+    let (sb, serr, _) = seed.call_tool("inspect_fact", json!({ "symbol": "session.TTL_SECONDS" }));
+    assert!(!serr && sb["value"] == 1800);
+    seed.close();
+
+    let mut lock = Connection::open(&f.db).unwrap();
+    let tx = lock
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .unwrap();
+    let mut cancel_client = McpClient::spawn(&f.root, Some(&f.db), false, None);
+    cancel_client.initialize();
+    cancel_client.send_json(&json!({
+        "jsonrpc": "2.0",
+        "id": 99,
+        "method": "tools/call",
+        "params": { "name": "inspect_fact", "arguments": { "symbol": "session.TTL_SECONDS" } }
+    }));
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    cancel_client.send_json(&json!({
+        "jsonrpc": "2.0",
+        "method": "notifications/cancelled",
+        "params": { "requestId": 99, "reason": "audit" }
+    }));
+    cancel_client.send_json(&json!({ "jsonrpc": "2.0", "id": 100, "method": "ping" }));
+    let first = cancel_client.read_json();
+    if first["id"] == 99 {
+        assert_eq!(
+            first["error"]["code"], -32800,
+            "expected -32800 cancel code: {first}"
+        );
+        let second = cancel_client.read_json();
+        assert_eq!(second["id"], 100);
+    } else {
+        assert_eq!(first["id"], 100);
+    }
+    tx.rollback().unwrap();
+    cancel_client.close();
+}

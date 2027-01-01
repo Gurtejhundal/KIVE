@@ -12,6 +12,19 @@ use std::time::Duration;
 pub const VERSION: &str = "python-flat-v2/ts-0.27.3/python-0.25.0/i64-v1";
 const APPLICATION_ID: i64 = 0x4b453032;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileId {
+    dev: u64,
+    ino: u64,
+}
+
+#[derive(Debug)]
+pub struct CachedConn {
+    path: PathBuf,
+    id: FileId,
+    conn: Connection,
+}
+
 pub struct Memo {
     pub signature: String,
     pub value: i64,
@@ -24,6 +37,13 @@ pub struct Fact {
 }
 
 pub fn validate_cache_path(root: &Path, path: &Path) -> Result<PathBuf, String> {
+    Ok(validate_cache_path_with_id(root, path)?.0)
+}
+
+pub fn validate_cache_path_with_id(
+    root: &Path,
+    path: &Path,
+) -> Result<(PathBuf, Option<FileId>), String> {
     let absolute = std::path::absolute(path).map_err(|_| "invalid cache path")?;
     let parent = absolute
         .parent()
@@ -34,20 +54,20 @@ pub fn validate_cache_path(root: &Path, path: &Path) -> Result<PathBuf, String> 
     if path.starts_with(root) {
         return Err("cache must be outside the workspace".into());
     }
-    validate_regular(&path)?;
+    let id = validate_regular(&path)?;
     for suffix in ["-journal", "-wal", "-shm"] {
         let mut sidecar = path.as_os_str().to_owned();
         sidecar.push(suffix);
         validate_regular(Path::new(&sidecar))?;
     }
-    Ok(path)
+    Ok((path, id))
 }
 
 // SQLite reopens paths itself. The cache directory must still be private
 // and stable between this preflight and SQLite's own no-follow open.
-fn validate_regular(path: &Path) -> Result<(), String> {
+fn validate_regular(path: &Path) -> Result<Option<FileId>, String> {
     let meta = match fs::symlink_metadata(path) {
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err("cannot inspect cache path".into()),
         Ok(m) => m,
     };
@@ -55,26 +75,49 @@ fn validate_regular(path: &Path) -> Result<(), String> {
         return Err("unsafe cache path".into());
     }
     #[cfg(unix)]
-    if !crate::workspace::single_link(&meta) {
-        return Err("unsafe cache link".into());
+    {
+        use std::os::unix::fs::MetadataExt;
+        if !crate::workspace::single_link(&meta) {
+            return Err("unsafe cache link".into());
+        }
+        Ok(Some(FileId {
+            dev: meta.dev(),
+            ino: meta.ino(),
+        }))
     }
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{
+            GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+        };
         let file = fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(0x0020_0000)
+            .access_mode(0x0080) // FILE_READ_ATTRIBUTES (least privilege for link/id check)
+            .custom_flags(0x0020_0000) // FILE_FLAG_OPEN_REPARSE_POINT
             .open(path)
             .map_err(|_| "cannot inspect cache file")?;
-        if !crate::workspace::single_link(&file) {
+        let mut info = BY_HANDLE_FILE_INFORMATION::default();
+        // SAFETY: file keeps its handle live; info is writable and aligned.
+        let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) };
+        if ok == 0 || info.nNumberOfLinks != 1 {
             return Err("unsafe cache link".into());
         }
+        let ino = ((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64;
+        Ok(Some(FileId {
+            dev: info.dwVolumeSerialNumber as u64,
+            ino,
+        }))
     }
-    Ok(())
 }
 
 #[cfg(windows)]
-fn process_sid() -> std::io::Result<Vec<u8>> {
+fn process_sid() -> Result<&'static [u8], String> {
+    use std::sync::OnceLock;
+    static SID: OnceLock<Vec<u8>> = OnceLock::new();
+    if let Some(sid) = SID.get() {
+        return Ok(sid.as_slice());
+    }
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use windows_sys::Win32::{
         Security::{GetLengthSid, GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER},
@@ -83,9 +126,9 @@ fn process_sid() -> std::io::Result<Vec<u8>> {
     let mut handle = std::ptr::null_mut();
     // SAFETY: OpenProcessToken initializes a real handle on success. OwnedHandle
     // closes it on all paths. The aligned buffer outlives the embedded SID.
-    unsafe {
+    let bytes = unsafe {
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut handle) == 0 {
-            return Err(std::io::Error::last_os_error());
+            return Err(format!("token error: {}", std::io::Error::last_os_error()));
         }
         let token = OwnedHandle::from_raw_handle(handle);
         let mut buffer = [0usize; 64];
@@ -98,11 +141,16 @@ fn process_sid() -> std::io::Result<Vec<u8>> {
             &mut length,
         ) == 0
         {
-            return Err(std::io::Error::last_os_error());
+            return Err(format!(
+                "token info error: {}",
+                std::io::Error::last_os_error()
+            ));
         }
         let sid = (*buffer.as_ptr().cast::<TOKEN_USER>()).User.Sid;
-        Ok(std::slice::from_raw_parts(sid.cast::<u8>(), GetLengthSid(sid) as usize).to_vec())
-    }
+        std::slice::from_raw_parts(sid.cast::<u8>(), GetLengthSid(sid) as usize).to_vec()
+    };
+    let _ = SID.set(bytes);
+    Ok(SID.get().expect("initialized").as_slice())
 }
 
 fn workspace_id(root: &Path) -> rusqlite::Result<String> {
@@ -116,15 +164,54 @@ fn workspace_id(root: &Path) -> rusqlite::Result<String> {
     #[cfg(windows)]
     {
         identity.update(b"\0windows-token-sid-v1\0");
-        identity.update(
-            &process_sid().map_err(|err| rusqlite::Error::ToSqlConversionFailure(Box::new(err)))?,
-        );
+        identity.update(process_sid().map_err(|err| {
+            rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(err)))
+        })?);
     }
     Ok(identity.finalize().to_hex().to_string())
 }
 
 pub fn open(root: &Path, path: &Path) -> Result<Connection, String> {
-    let path = validate_cache_path(root, path)?;
+    let (path, _) = validate_cache_path_with_id(root, path)?;
+    open_validated(&path)
+}
+
+pub fn open_or_reuse(
+    root: &Path,
+    path: &Path,
+    cached: Option<CachedConn>,
+) -> Result<(Connection, PathBuf, Option<FileId>), String> {
+    let (path, id) = validate_cache_path_with_id(root, path)?;
+    if let (Some(c), Some(cur_id)) = (cached, id) {
+        if c.path == path && c.id == cur_id {
+            return Ok((c.conn, path, id));
+        }
+    }
+    let conn = open_validated(&path)?;
+    Ok((conn, path, id))
+}
+
+pub fn stash_conn(
+    root: &Path,
+    path: &Path,
+    opened_id: Option<FileId>,
+    conn: Connection,
+) -> Option<CachedConn> {
+    let (cur_path, cur_id) = validate_cache_path_with_id(root, path).ok()?;
+    let id = cur_id?;
+    if let Some(prev) = opened_id {
+        if prev != id {
+            return None;
+        }
+    }
+    Some(CachedConn {
+        path: cur_path,
+        id,
+        conn,
+    })
+}
+
+fn open_validated(path: &Path) -> Result<Connection, String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
@@ -132,7 +219,7 @@ pub fn open(root: &Path, path: &Path) -> Result<Connection, String> {
             .create_new(true)
             .write(true)
             .mode(0o600)
-            .open(&path);
+            .open(path);
         if let Err(err) = created {
             if err.kind() != ErrorKind::AlreadyExists {
                 return Err(format!("cannot create cache: {err}"));
@@ -199,19 +286,80 @@ impl<'a> Store<'a> {
             return Err("incompatible cache format".into());
         }
         let workspace = workspace_id(root).map_err(error)?;
-        tx.execute(
-            "INSERT OR IGNORE INTO scopes(workspace,branch,verifier) VALUES(?1,?2,?3)",
-            params![workspace, branch, VERSION],
-        )
-        .map_err(error)?;
-        let scope = tx
-            .query_row(
+        let scope = match tx
+            .prepare_cached(
                 "SELECT id FROM scopes WHERE workspace=?1 AND branch=?2 AND verifier=?3",
-                params![workspace, branch, VERSION],
-                |r| r.get(0),
             )
-            .map_err(error)?;
+            .map_err(error)?
+            .query_row(params![workspace, branch, VERSION], |r| r.get(0))
+            .optional()
+            .map_err(error)?
+        {
+            Some(scope) => scope,
+            None => {
+                tx.execute(
+                    "INSERT OR IGNORE INTO scopes(workspace,branch,verifier) VALUES(?1,?2,?3)",
+                    params![workspace, branch, VERSION],
+                )
+                .map_err(error)?;
+                tx.query_row(
+                    "SELECT id FROM scopes WHERE workspace=?1 AND branch=?2 AND verifier=?3",
+                    params![workspace, branch, VERSION],
+                    |r| r.get(0),
+                )
+                .map_err(error)?
+            }
+        };
         Ok(Self { tx, scope })
+    }
+
+    /// Read-only lookup of a cached `Analysis` from an existing DB without
+    /// acquiring a write lock or modifying any table.
+    pub fn analysis_ro(
+        conn: &Connection,
+        root: &Path,
+        branch: &str,
+        module: &str,
+        digest: &str,
+    ) -> Result<Option<Analysis>, String> {
+        let tx = conn.unchecked_transaction().map_err(error)?;
+        let id: i64 = tx
+            .query_row("PRAGMA application_id", [], |r| r.get(0))
+            .map_err(error)?;
+        if id != APPLICATION_ID {
+            return Ok(None);
+        }
+        let workspace = workspace_id(root).map_err(error)?;
+        let Some(scope) = tx
+            .prepare_cached(
+                "SELECT id FROM scopes WHERE workspace=?1 AND branch=?2 AND verifier=?3",
+            )
+            .map_err(error)?
+            .query_row(params![workspace, branch, VERSION], |r| r.get::<_, i64>(0))
+            .optional()
+            .map_err(error)?
+        else {
+            return Ok(None);
+        };
+        let row = tx
+            .prepare_cached(
+                "SELECT analysis,checksum FROM files WHERE scope=?1 AND module=?2 AND digest=?3",
+            )
+            .map_err(error)?
+            .query_row(params![scope, module, digest], |r| {
+                Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?))
+            })
+            .optional()
+            .map_err(error)?;
+        let Some((bytes, checksum)) = row else {
+            return Ok(None);
+        };
+        if file_checksum(digest, &bytes) != checksum {
+            return Err("corrupt cached analysis".into());
+        }
+        serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|_| "invalid cached analysis".into())
     }
 
     pub fn reset(self) -> Result<(), String> {

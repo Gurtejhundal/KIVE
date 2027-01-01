@@ -1,0 +1,387 @@
+{
+  "meta": {
+    "mode": "offline_mock_adapter_only",
+    "disclaimer": "Infrastructure validation only. Does NOT measure real AI tokens, costs, or LLM behavior.",
+    "seed": 20270101,
+    "trials": 3,
+    "task_count": 36,
+    "task_ids": [
+      "T01_explore_payment_d0",
+      "T02_explore_payment_d1",
+      "T03_explore_ttl_cold",
+      "T04_repeat_ttl_warm",
+      "T05_repeat_payment_warm",
+      "T06_restart_ttl",
+      "T07_restart_after_edit",
+      "T08_dep_minutes_change",
+      "T09_dep_multiplier_change",
+      "T10_dep_chain_edit",
+      "T11_unrelated_rates_edit",
+      "T12_unrelated_theme_edit",
+      "T13_comment_shift",
+      "T14_utf8_crlf_shift",
+      "T15_equal_add_expr",
+      "T16_equal_mul_expr",
+      "T17_import_switch_defaults",
+      "T18_import_alias",
+      "T19_delete_settings",
+      "T20_delete_switched_defaults",
+      "T21_restore_settings_new_val",
+      "T22_restore_after_syntax_fix",
+      "T23_ambiguous_duplicate_binding",
+      "T24_ambiguous_source_ranking",
+      "T25_unsupported_getenv",
+      "T26_unsupported_string",
+      "T27_unsupported_boolean",
+      "T28_unsupported_division",
+      "T29_unsupported_cycle",
+      "T30_unsupported_overflow",
+      "T31_provenance_clean",
+      "T32_provenance_after_edit",
+      "T33_sparse100_cold",
+      "T34_sparse100_repeat",
+      "T35_dense10_repeat",
+      "T36_dup_tree_repeat"
+    ],
+    "timeout_sec": 30.0,
+    "arms": [
+      "A_native",
+      "B_kive_fresh_scoped",
+      "C_kive_persistent_scoped",
+      "D_kive_adaptive_scoped",
+      "E_file_cache",
+      "F_kive_minimal_tiered"
+    ],
+    "compact": false,
+    "budget_bytes": 16384,
+    "binary_profile": "release",
+    "binary_sha256": "744D809D8909809F52177F7569E7EC0E0F2B0E6C9780FD511C2AC4F5B34A0FEC",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "cpus": 16
+  },
+  "disclaimer": "OFFLINE MOCK ADAPTER \u2014 INFRASTRUCTURE VALIDATION ONLY; NOT REAL AI PERFORMANCE. est_*_tokens_div4 fields are rough char-ratio estimates, NOT provider-billed tokens.",
+  "arms": {
+    "A_native": {
+      "n": 108,
+      "task_correct_rate": 0.9444,
+      "general_correct_rate": 1.0,
+      "provenance_correct_rate": 0.0,
+      "evidence_correct_rate": 0.9444,
+      "stale_answer_count": 0,
+      "stale_answer_rate": 0.0,
+      "abstention_rate": 0.3056,
+      "coverage_supported_ratio": 0.8333,
+      "median_e2e_ms": 0.488,
+      "p95_e2e_ms": 1.417,
+      "p99_e2e_ms": 16.33,
+      "median_verification_ms": null,
+      "mean_tool_calls": 2.139,
+      "mean_tool_def_wire_bytes": 373,
+      "mean_tool_def_model_bytes": 373,
+      "mean_tool_resp_wire_bytes": 187.5,
+      "mean_tool_resp_model_bytes": 187.5,
+      "est_tool_def_tokens_div4": 93.2,
+      "est_tool_resp_tokens_div4": 46.9,
+      "total_source_bytes_read": 19482,
+      "total_parses": 213,
+      "total_reused_facts": 0,
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "uncached_input_tokens": null,
+      "output_tokens": null,
+      "inference_cost_usd": null
+    },
+    "B_kive_fresh_scoped": {
+      "n": 108,
+      "task_correct_rate": 0.9444,
+      "general_correct_rate": 1.0,
+      "provenance_correct_rate": 0.0,
+      "evidence_correct_rate": 0.9444,
+      "stale_answer_count": 0,
+      "stale_answer_rate": 0.0,
+      "abstention_rate": 0.25,
+      "coverage_supported_ratio": 0.8333,
+      "median_e2e_ms": 1.888,
+      "p95_e2e_ms": 3.028,
+      "p99_e2e_ms": 4.86,
+      "median_verification_ms": 1.827,
+      "mean_tool_calls": 1,
+      "mean_tool_def_wire_bytes": 22634,
+      "mean_tool_def_model_bytes": 2888,
+      "mean_tool_resp_wire_bytes": 3368.1,
+      "mean_tool_resp_model_bytes": 1535.3,
+      "est_tool_def_tokens_div4": 722.0,
+      "est_tool_resp_tokens_div4": 383.8,
+      "total_source_bytes_read": null,
+      "total_parses": null,
+      "total_reused_facts": null,
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "uncached_input_tokens": null,
+      "output_tokens": null,
+      "inference_cost_usd": null
+    },
+    "C_kive_persistent_scoped": {
+      "n": 108,
+      "task_correct_rate": 1.0,
+      "general_correct_rate": 1.0,
+      "provenance_correct_rate": 1.0,
+      "evidence_correct_rate": 1.0,
+      "stale_answer_count": 0,
+      "stale_answer_rate": 0.0,
+      "abstention_rate": 0.25,
+      "coverage_supported_ratio": 0.8333,
+      "median_e2e_ms": 6.122,
+      "p95_e2e_ms": 10.347,
+      "p99_e2e_ms": 13.506,
+      "median_verification_ms": 6.024,
+      "mean_tool_calls": 1,
+      "mean_tool_def_wire_bytes": 22634,
+      "mean_tool_def_model_bytes": 2888,
+      "mean_tool_resp_wire_bytes": 3509.2,
+      "mean_tool_resp_model_bytes": 1605.3,
+      "est_tool_def_tokens_div4": 722.0,
+      "est_tool_resp_tokens_div4": 401.3,
+      "total_source_bytes_read": null,
+      "total_parses": null,
+      "total_reused_facts": null,
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "uncached_input_tokens": null,
+      "output_tokens": null,
+      "inference_cost_usd": null
+    },
+    "D_kive_adaptive_scoped": {
+      "n": 108,
+      "task_correct_rate": 0.9444,
+      "general_correct_rate": 1.0,
+      "provenance_correct_rate": 0.0,
+      "evidence_correct_rate": 0.9444,
+      "stale_answer_count": 0,
+      "stale_answer_rate": 0.0,
+      "abstention_rate": 0.25,
+      "coverage_supported_ratio": 0.8333,
+      "median_e2e_ms": 2.133,
+      "p95_e2e_ms": 3.398,
+      "p99_e2e_ms": 5.108,
+      "median_verification_ms": 2.074,
+      "mean_tool_calls": 1,
+      "mean_tool_def_wire_bytes": 22634,
+      "mean_tool_def_model_bytes": 2888,
+      "mean_tool_resp_wire_bytes": 3385.6,
+      "mean_tool_resp_model_bytes": 1543.5,
+      "est_tool_def_tokens_div4": 722.0,
+      "est_tool_resp_tokens_div4": 385.9,
+      "total_source_bytes_read": null,
+      "total_parses": null,
+      "total_reused_facts": null,
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "uncached_input_tokens": null,
+      "output_tokens": null,
+      "inference_cost_usd": null
+    },
+    "E_file_cache": {
+      "n": 108,
+      "task_correct_rate": 0.9444,
+      "general_correct_rate": 1.0,
+      "provenance_correct_rate": 0.0,
+      "evidence_correct_rate": 0.9444,
+      "stale_answer_count": 0,
+      "stale_answer_rate": 0.0,
+      "abstention_rate": 0.3056,
+      "coverage_supported_ratio": 0.8333,
+      "median_e2e_ms": 0.458,
+      "p95_e2e_ms": 1.187,
+      "p99_e2e_ms": 17.74,
+      "median_verification_ms": null,
+      "mean_tool_calls": 2.139,
+      "mean_tool_def_wire_bytes": 373,
+      "mean_tool_def_model_bytes": 373,
+      "mean_tool_resp_wire_bytes": 187.5,
+      "mean_tool_resp_model_bytes": 187.5,
+      "est_tool_def_tokens_div4": 93.2,
+      "est_tool_resp_tokens_div4": 46.9,
+      "total_source_bytes_read": 19482,
+      "total_parses": 105,
+      "total_reused_facts": 108,
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "uncached_input_tokens": null,
+      "output_tokens": null,
+      "inference_cost_usd": null
+    },
+    "F_kive_minimal_tiered": {
+      "n": 108,
+      "task_correct_rate": 0.9444,
+      "general_correct_rate": 1.0,
+      "provenance_correct_rate": 0.0,
+      "evidence_correct_rate": 0.9444,
+      "stale_answer_count": 0,
+      "stale_answer_rate": 0.0,
+      "abstention_rate": 0.25,
+      "coverage_supported_ratio": 0.8333,
+      "median_e2e_ms": 3.486,
+      "p95_e2e_ms": 5.028,
+      "p99_e2e_ms": 8.423,
+      "median_verification_ms": 3.442,
+      "mean_tool_calls": 1.583,
+      "mean_tool_def_wire_bytes": 1112,
+      "mean_tool_def_model_bytes": 948,
+      "mean_tool_resp_wire_bytes": 1235.3,
+      "mean_tool_resp_model_bytes": 978.4,
+      "est_tool_def_tokens_div4": 237.0,
+      "est_tool_resp_tokens_div4": 244.6,
+      "total_source_bytes_read": null,
+      "total_parses": null,
+      "total_reused_facts": null,
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "uncached_input_tokens": null,
+      "output_tokens": null,
+      "inference_cost_usd": null
+    }
+  },
+  "paired_comparisons": {
+    "B_kive_fresh_scoped_minus_A_native": {
+      "clusters": 36,
+      "mean_e2e_ms_diff": 0.982,
+      "e2e_ms_ci95_clustered": [
+        0.2215,
+        1.4138
+      ],
+      "mean_source_bytes_diff": 151.4,
+      "source_bytes_ci95_clustered": [
+        73.8529,
+        268.8529
+      ],
+      "mean_parses_diff": 0.294,
+      "parses_ci95_clustered": [
+        0.0588,
+        0.6176
+      ],
+      "mean_correct_diff": 0.0
+    },
+    "C_kive_persistent_scoped_minus_A_native": {
+      "clusters": 36,
+      "mean_e2e_ms_diff": 5.589,
+      "e2e_ms_ci95_clustered": [
+        4.3401,
+        6.6544
+      ],
+      "mean_source_bytes_diff": 151.4,
+      "source_bytes_ci95_clustered": [
+        73.6765,
+        265.8235
+      ],
+      "mean_parses_diff": -0.824,
+      "parses_ci95_clustered": [
+        -1.5588,
+        -0.2353
+      ],
+      "mean_correct_diff": 0.0556
+    },
+    "D_kive_adaptive_scoped_minus_A_native": {
+      "clusters": 36,
+      "mean_e2e_ms_diff": 1.314,
+      "e2e_ms_ci95_clustered": [
+        0.5125,
+        1.8067
+      ],
+      "mean_source_bytes_diff": 151.4,
+      "source_bytes_ci95_clustered": [
+        74.1176,
+        269.0882
+      ],
+      "mean_parses_diff": 0.294,
+      "parses_ci95_clustered": [
+        0.0588,
+        0.6176
+      ],
+      "mean_correct_diff": 0.0
+    },
+    "F_kive_minimal_tiered_minus_A_native": {
+      "clusters": 36,
+      "mean_e2e_ms_diff": 2.507,
+      "e2e_ms_ci95_clustered": [
+        1.7465,
+        3.0392
+      ],
+      "mean_source_bytes_diff": null,
+      "source_bytes_ci95_clustered": null,
+      "mean_parses_diff": null,
+      "parses_ci95_clustered": null,
+      "mean_correct_diff": 0.0
+    },
+    "F_kive_minimal_tiered_minus_C_kive_persistent_scoped": {
+      "clusters": 36,
+      "mean_e2e_ms_diff": -3.081,
+      "e2e_ms_ci95_clustered": [
+        -3.9468,
+        -2.226
+      ],
+      "mean_source_bytes_diff": null,
+      "source_bytes_ci95_clustered": null,
+      "mean_parses_diff": null,
+      "parses_ci95_clustered": null,
+      "mean_correct_diff": -0.0556
+    },
+    "C_kive_persistent_scoped_minus_B_kive_fresh_scoped": {
+      "clusters": 36,
+      "mean_e2e_ms_diff": 4.607,
+      "e2e_ms_ci95_clustered": [
+        3.8736,
+        5.3296
+      ],
+      "mean_source_bytes_diff": 0.0,
+      "source_bytes_ci95_clustered": [
+        0.0,
+        0.0
+      ],
+      "mean_parses_diff": -1.118,
+      "parses_ci95_clustered": [
+        -1.7941,
+        -0.6176
+      ],
+      "mean_correct_diff": 0.0556
+    },
+    "D_kive_adaptive_scoped_minus_C_kive_persistent_scoped": {
+      "clusters": 36,
+      "mean_e2e_ms_diff": -4.275,
+      "e2e_ms_ci95_clustered": [
+        -5.0296,
+        -3.5008
+      ],
+      "mean_source_bytes_diff": 0.0,
+      "source_bytes_ci95_clustered": [
+        0.0,
+        0.0
+      ],
+      "mean_parses_diff": 1.118,
+      "parses_ci95_clustered": [
+        0.6471,
+        1.8235
+      ],
+      "mean_correct_diff": -0.0556
+    },
+    "C_kive_persistent_scoped_minus_E_file_cache": {
+      "clusters": 36,
+      "mean_e2e_ms_diff": 5.535,
+      "e2e_ms_ci95_clustered": [
+        4.0892,
+        6.623
+      ],
+      "mean_source_bytes_diff": 151.4,
+      "source_bytes_ci95_clustered": [
+        74.3235,
+        268.6765
+      ],
+      "mean_parses_diff": 0.235,
+      "parses_ci95_clustered": [
+        0.0,
+        0.5294
+      ],
+      "mean_correct_diff": 0.0556
+    }
+  }
+}

@@ -4,6 +4,7 @@ use crate::Excerpt;
 use kive_contracts::Evidence;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use tree_sitter::{Node, Parser};
 
 #[derive(Serialize, Deserialize)]
@@ -33,7 +34,7 @@ pub struct Analysis {
 pub struct Symbols<'a> {
     pub source: &'a str,
     pub digest: String,
-    pub analysis: Analysis,
+    pub analysis: Arc<Analysis>,
 }
 pub type Catalog<'a> = BTreeMap<&'a str, Symbols<'a>>;
 

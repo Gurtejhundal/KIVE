@@ -10,6 +10,17 @@ const MAX_MODULES: usize = 128;
 const MAX_FILE: u64 = 256 * 1024;
 const MAX_TOTAL: usize = 4 * 1024 * 1024;
 
+pub(super) fn has_conflict(conflicts: &BTreeSet<String>, name: &str) -> bool {
+    #[cfg(windows)]
+    {
+        conflicts.iter().any(|c| c.eq_ignore_ascii_case(name))
+    }
+    #[cfg(not(windows))]
+    {
+        conflicts.contains(name)
+    }
+}
+
 #[derive(Default, PartialEq)]
 pub struct Snapshot {
     pub files: BTreeMap<String, String>,
@@ -214,15 +225,33 @@ impl<'a> Inventory<'a> {
             return Ok(None);
         }
         let source = self.source(&name, stats)?;
-        if source.is_some()
-            && self
+        let has_dir_conflict = {
+            #[cfg(windows)]
+            {
+                self.entries.iter().any(|s| s.eq_ignore_ascii_case(module))
+            }
+            #[cfg(not(windows))]
+            {
+                self.entries
+                    .binary_search_by(|s| s.as_str().cmp(module))
+                    .is_ok()
+            }
+        };
+        if source.is_some() && has_dir_conflict {
+            #[cfg(windows)]
+            let names: Vec<String> = self
                 .entries
-                .binary_search_by(|s| s.as_str().cmp(module))
-                .is_ok()
-        {
-            let other = self.metadata(module, &mut stats.io)?;
-            if other.is_dir() || is_link(&other) {
-                return Err(format!("ambiguous module: {module}"));
+                .iter()
+                .filter(|s| s.eq_ignore_ascii_case(module))
+                .cloned()
+                .collect();
+            #[cfg(not(windows))]
+            let names = vec![module.to_owned()];
+            for entry_name in names {
+                let other = self.metadata(&entry_name, &mut stats.io)?;
+                if other.is_dir() || is_link(&other) {
+                    return Err(format!("ambiguous module: {module}"));
+                }
             }
         }
         Ok(source)

@@ -17,3 +17,16 @@
 - **Bounded session estimates.** Use recent observed parsing work and stable content as cost hints. Avoid persistent statistics, directory scans for features and oracle feedback. Reset stale costs after a changed observation. Keep the selector experimental after [negative held-out results](benchmarks/m4.1-results.md).
 - **Improve fixed paths first.** Queue configured writers, cache prepared statements per connection, skip clean matching upserts, avoid fresh-only signature work and preserve both inventories. Keep per-request SQLite opens for path and replacement checks.
 - **M4.2 plan-bound writer permits, visit dedup and opt-in compact MCP.** Acquire the single SQLite writer permit only for planned `persistent` calls via `Session::plan` + `Session::execute_plan`, so `auto` calls selecting `fresh` run concurrently up to the 8-query worker gate and bypass external DB locks. Deduplicate queued `(module, name)` pairs in `scoped.rs` before consuming `discovery_visits`. Tighten `outputSchema` with explicit `required` arrays and `additionalProperties: false`. Offer opt-in `--compact` (omits `diagnostics.stats` unless `--metrics` is set and shortens tool descriptions) without dropping evidence or changing default behavior. Leave M4.1 `auto` untuned on held-out seeds. [M4.2 record](decisions/m4.2-stabilization.md) · [M4.2 results](benchmarks/m4.2-results.md)
+
+## Session references and experiment integrity
+
+Use a random 128-bit opaque ID for each minimal evidence reference.
+A sequential counter restarted at k1 and could resolve an old reference
+to an unrelated new fact. Live revalidation and bounded eviction still apply.
+The ID is a lookup key, not an authorization mechanism. The getrandom
+package was already locked and attributed. This change increases payload
+bytes and requires fresh measurements. It does not alter persisted facts.
+
+Keep tool protocol failures distinct from valid Unknown results. Record
+provenance success only when the requested graph or change information
+is present. Measure native file payloads before the mock derives evidence.

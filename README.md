@@ -114,6 +114,12 @@ The last command waits for an MCP client on stdio. For a client-driven demonstra
 
 M4.2 binds MCP writer-permit acquisition to the planned strategy (`Session::plan` / `Session::execute_plan`) so `auto` calls selecting `fresh` run concurrently up to the 8-query worker gate and bypass external SQLite locks, deduplicates queued `(module, name)` pairs in `scoped.rs` before checking `MAX_VISITS`, tightens `outputSchema` definitions, adds opt-in `--compact` on `kive-mcp` (preserving full evidence while omitting `diagnostics.stats` unless `--metrics` is passed), and adds `--bin-dir` across MCP validation scripts. Wire/schema byte reductions from `--compact` are **not** measured AI token reductions. [M4.2 results](docs/benchmarks/m4.2-results.md) · [M4.2 decisions](docs/decisions/m4.2-stabilization.md)
 
+## Minimal MCP and tiered execution (M4.3, opt-in)
+
+Run `kive-mcp --root fixtures/m1 --scoped --minimal --strategy tiered` over stdio. After initialization, call the single `kive` tool with `{"q":"session.TTL_SECONDS","e":true}` to request a fact with evidence. Omit `e` to fetch the proof separately using `{"op":"e","q":"<ref>"}`. References expire on eviction or restart. Request the fact again to obtain a current reference. A configured SQLite database can retain facts across restarts.
+
+See the [corrected benchmark report](docs/benchmarks/review-699b6b1.md) for the reference size trade-off, provenance limits and revised baseline accounting.
+
 ## Verification boundary
 
 The verifier supports flat UTF-8 Python modules, earlier names, explicit local imports and checked signed 64-bit addition and multiplication. It reports a static declaration. Runtime overrides may differ. KIVE never executes target Python. Unsupported, ambiguous, cyclic or missing inputs produce `unknown` for fact queries. The verifier rechecks observed bytes before committing, with one retry on drift. A mutable worktree can change after the final check.
@@ -136,7 +142,7 @@ cargo build --workspace --release --locked --offline
 - **M4 (complete, opt-in):** dependency-scoped `--scoped` fact admission ([consistency model](docs/m4-consistency-model.md), [results](docs/benchmarks/m4-results.md)).
 - **M4.1 (experimental, opt-in):** `--strategy auto|fresh|persistent` selector with documented negative held-out results ([results](docs/benchmarks/m4.1-results.md)).
 - **M4.2 (complete):** plan-bound MCP concurrency, scoped visit deduplication, strict `outputSchema`, opt-in `--compact`, and configurable `--bin-dir` validation ([results](docs/benchmarks/m4.2-results.md)).
-- **M5 (offline harness only):** provider-independent benchmark suite under [benchmarks/m5/](benchmarks/m5/README.md) with 36 deterministic tasks and a mock adapter (`input_tokens`, `cached_input_tokens`, `output_tokens`, and `inference_cost_usd` remain `null`). **No real AI-agent experiments have been executed.**
+- The [M5 offline harness](benchmarks/m5/README.md) runs 36 deterministic tasks across six arms. Mock token and cost fields remain `null`. Live providers are disabled in this harness.
 - **M6–M7 (planned):** scale/crash/platform hardening and research evaluation. [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
 
 **Unverified research objectives:** full correctness within scope, zero stale reuse, and no accuracy loss are design targets (not universal guarantees). Experimental targets — ≥40% lower uncached input tokens, ≥25% lower total execution cost, and ≥25% lower repeated-task latency — remain completely unmeasured in real AI-agent sessions. Synthetic Rust/MCP replays and mock-adapter runs validate engine behavior and harness wiring only. [Research protocol](docs/research.md)

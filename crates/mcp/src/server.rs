@@ -4,8 +4,8 @@ use rmcp::{
     handler::server::tool::schema_for_input,
     model::{
         CallToolRequestMethod, CallToolRequestParams, CallToolResponse, CallToolResult,
-        Implementation, JsonObject, ListToolsResult, PaginatedRequestParams, ServerCapabilities,
-        ServerConfig, Tool, ToolAnnotations,
+        ContentBlock, Implementation, JsonObject, ListToolsResult, PaginatedRequestParams,
+        ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
     },
     service::RequestContext,
     ErrorData as McpError, RoleServer, ServerHandler,
@@ -13,14 +13,78 @@ use rmcp::{
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tokio::sync::Semaphore;
 
 pub const TOOL_FIND_SOURCE: &str = "find_source";
 pub const TOOL_INSPECT_FACT: &str = "inspect_fact";
 pub const TOOL_INSPECT_PROVENANCE: &str = "inspect_provenance";
+pub const TOOL_MINIMAL_KIVE: &str = "kive";
 const MAX_CONCURRENT_QUERIES: usize = 8;
+const MAX_EVIDENCE_REFS: usize = 256;
+
+#[derive(Debug, Clone)]
+struct RefEntry {
+    symbol: String,
+    value: i64,
+    digests: Vec<(String, String)>,
+}
+
+#[derive(Default)]
+struct EvidenceRefs {
+    entries: HashMap<String, RefEntry>,
+    order: VecDeque<String>,
+}
+
+impl EvidenceRefs {
+    fn insert(
+        &mut self,
+        symbol: String,
+        value: i64,
+        digests: Vec<(String, String)>,
+    ) -> Result<String, McpError> {
+        // A client can reconnect to a new process while retaining old refs.
+        // Never recycle a process-local counter as an externally visible ID.
+        let mut bytes = [0; 16];
+        getrandom::fill(&mut bytes)
+            .map_err(|_| McpError::internal_error("cannot allocate evidence reference", None))?;
+        let id = format!("k{:032x}", u128::from_le_bytes(bytes));
+        if self.entries.contains_key(&id) {
+            return Err(McpError::internal_error(
+                "duplicate evidence reference",
+                None,
+            ));
+        }
+        self.entries.insert(
+            id.clone(),
+            RefEntry {
+                symbol,
+                value,
+                digests,
+            },
+        );
+        self.order.push_back(id.clone());
+        while self.entries.len() > MAX_EVIDENCE_REFS {
+            if let Some(oldest) = self.order.pop_front() {
+                self.entries.remove(&oldest);
+            }
+        }
+        Ok(id)
+    }
+
+    fn get(&self, id: &str) -> Option<RefEntry> {
+        self.entries.get(id).cloned()
+    }
+
+    fn remove(&mut self, id: &str) {
+        self.entries.remove(id);
+        if let Some(pos) = self.order.iter().position(|k| k == id) {
+            self.order.remove(pos);
+        }
+    }
+}
 
 #[derive(Debug)]
 pub struct KiveServerOptions {
@@ -30,6 +94,7 @@ pub struct KiveServerOptions {
     pub large_workspace: bool,
     pub metrics: bool,
     pub compact: bool,
+    pub minimal: bool,
 }
 
 #[derive(Clone)]
@@ -38,6 +103,7 @@ pub struct KiveMcpServer {
     tools: Arc<Vec<Tool>>,
     permits: Arc<Semaphore>,
     writer: Arc<Semaphore>,
+    refs: Arc<Mutex<EvidenceRefs>>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -78,18 +144,47 @@ struct InspectProvenanceParams {
     max_bytes: Option<usize>,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct MinimalParams {
+    #[serde(default)]
+    q: Option<String>,
+    #[serde(default)]
+    op: Option<MinimalOp>,
+    #[serde(default)]
+    #[schemars(range(min = 0, max = 8))]
+    d: u8,
+    #[serde(default)]
+    e: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum MinimalOp {
+    #[default]
+    F,
+    S,
+    E,
+    P,
+}
+
 impl KiveMcpServer {
     pub fn new(options: KiveServerOptions) -> Self {
-        let tools = vec![
-            build_find_source_tool(options.compact, options.metrics),
-            build_inspect_fact_tool(options.compact, options.metrics),
-            build_inspect_provenance_tool(options.compact),
-        ];
+        let tools = if options.minimal {
+            vec![build_minimal_tool()]
+        } else {
+            vec![
+                build_find_source_tool(options.compact, options.metrics),
+                build_inspect_fact_tool(options.compact, options.metrics),
+                build_inspect_provenance_tool(options.compact),
+            ]
+        };
         Self {
             options: Arc::new(options),
             tools: Arc::new(tools),
             writer: Arc::new(Semaphore::new(1)),
             permits: Arc::new(Semaphore::new(MAX_CONCURRENT_QUERIES)),
+            refs: Arc::new(Mutex::new(EvidenceRefs::default())),
         }
     }
 
@@ -265,14 +360,213 @@ impl KiveMcpServer {
         }
         Ok(finish_with_budget(body, is_success, budget))
     }
+
+    async fn run_minimal(
+        &self,
+        arguments: Option<JsonObject>,
+    ) -> Result<CallToolResponse, McpError> {
+        let params: MinimalParams = parse_params(arguments, false)?;
+        let budget = self.options.max_bytes;
+        let op = params.op.unwrap_or_default();
+        if params.e && !matches!(op, MinimalOp::F) {
+            return Err(McpError::invalid_params("e is only valid with op=f", None));
+        }
+        match op {
+            MinimalOp::F => {
+                let Some(symbol) = params.q else {
+                    return Err(McpError::invalid_params("missing q", None));
+                };
+                let plan = self
+                    .options
+                    .session
+                    .plan(&Request::InspectFact { symbol: &symbol });
+                let writer = self.writer_permit(plan.selected()).await?;
+                let permit = self.acquire_permit().await?;
+                let options = Arc::clone(&self.options);
+                let sym_clone = symbol.clone();
+                let (response, _, _) = tokio::task::spawn_blocking(move || {
+                    let _permits = (permit, writer);
+                    options
+                        .session
+                        .execute_plan(Request::InspectFact { symbol: &sym_clone }, plan)
+                })
+                .await
+                .map_err(|_| McpError::internal_error("query worker failed", None))?;
+                match response {
+                    Response::Verified {
+                        symbol,
+                        value,
+                        evidence,
+                        ..
+                    } => {
+                        let digests: Vec<(String, String)> = evidence
+                            .iter()
+                            .map(|e| (e.location.relative_path.clone(), e.location.digest.clone()))
+                            .collect();
+                        let ref_id = self
+                            .refs
+                            .lock()
+                            .map_err(|_| McpError::internal_error("ref store unavailable", None))?
+                            .insert(symbol, value, digests)?;
+                        let payload = if params.e {
+                            json!({"status": "verified", "value": value, "ref": ref_id, "evidence": evidence})
+                        } else {
+                            json!({"status": "verified", "value": value, "ref": ref_id})
+                        };
+                        Ok(finish_text_only(payload, true, budget))
+                    }
+                    Response::Unknown { reason } => Ok(finish_text_only(
+                        json!({"status": "unknown", "reason": reason}),
+                        false,
+                        budget,
+                    )),
+                    _ => Ok(finish_text_only(
+                        json!({"status": "unknown", "reason": "unexpected response"}),
+                        false,
+                        budget,
+                    )),
+                }
+            }
+            MinimalOp::E => {
+                let Some(ref_id) = params.q else {
+                    return Err(McpError::invalid_params("missing q", None));
+                };
+                let bound = self
+                    .refs
+                    .lock()
+                    .map_err(|_| McpError::internal_error("ref store unavailable", None))?
+                    .get(&ref_id);
+                let Some(RefEntry {
+                    symbol,
+                    value: expected_value,
+                    digests: expected_digests,
+                }) = bound
+                else {
+                    return Ok(finish_text_only(
+                        json!({"status": "unknown", "reason": "unknown or expired ref"}),
+                        false,
+                        budget,
+                    ));
+                };
+                let plan = self
+                    .options
+                    .session
+                    .plan(&Request::InspectFact { symbol: &symbol });
+                let writer = self.writer_permit(plan.selected()).await?;
+                let permit = self.acquire_permit().await?;
+                let options = Arc::clone(&self.options);
+                let sym_clone = symbol.clone();
+                let (response, _, _) = tokio::task::spawn_blocking(move || {
+                    let _permits = (permit, writer);
+                    options
+                        .session
+                        .execute_plan(Request::InspectFact { symbol: &sym_clone }, plan)
+                })
+                .await
+                .map_err(|_| McpError::internal_error("query worker failed", None))?;
+                match response {
+                    Response::Verified {
+                        value, evidence, ..
+                    } => {
+                        let live_digests: Vec<(String, String)> = evidence
+                            .iter()
+                            .map(|e| (e.location.relative_path.clone(), e.location.digest.clone()))
+                            .collect();
+                        if value != expected_value || live_digests != expected_digests {
+                            if let Ok(mut store) = self.refs.lock() {
+                                store.remove(&ref_id);
+                            }
+                            return Ok(finish_text_only(
+                                json!({"status": "unknown", "reason": "stale ref invalidated by source change"}),
+                                false,
+                                budget,
+                            ));
+                        }
+                        Ok(finish_text_only(
+                            json!({"status": "evidence", "ref": ref_id, "value": value, "evidence": evidence}),
+                            true,
+                            budget,
+                        ))
+                    }
+                    _ => {
+                        if let Ok(mut store) = self.refs.lock() {
+                            store.remove(&ref_id);
+                        }
+                        Ok(finish_text_only(
+                            json!({"status": "unknown", "reason": "stale ref invalidated by source change"}),
+                            false,
+                            budget,
+                        ))
+                    }
+                }
+            }
+            MinimalOp::S => {
+                let Some(query) = params.q else {
+                    return Err(McpError::invalid_params("missing q", None));
+                };
+                let plan = self.options.session.plan(&Request::FindSource {
+                    query: &query,
+                    depth: params.d,
+                });
+                let writer = self.writer_permit(plan.selected()).await?;
+                let permit = self.acquire_permit().await?;
+                let options = Arc::clone(&self.options);
+                let (response, _, _) = tokio::task::spawn_blocking(move || {
+                    let _permits = (permit, writer);
+                    options.session.execute_plan(
+                        Request::FindSource {
+                            query: &query,
+                            depth: params.d,
+                        },
+                        plan,
+                    )
+                })
+                .await
+                .map_err(|_| McpError::internal_error("query worker failed", None))?;
+                let is_success = matches!(response, Response::Source { .. });
+                let body = serde_json::to_value(&response)
+                    .map_err(|_| McpError::internal_error("response serialization failed", None))?;
+                Ok(finish_text_only(body, is_success, budget))
+            }
+            MinimalOp::P => {
+                let permit = self.acquire_permit().await?;
+                let options = Arc::clone(&self.options);
+                let sym = params.q;
+                let response = tokio::task::spawn_blocking(move || {
+                    let _permit = permit;
+                    provenance_with_limit(
+                        &options.root,
+                        options.session.db(),
+                        sym.as_deref(),
+                        options.large_workspace,
+                    )
+                })
+                .await
+                .map_err(|_| McpError::internal_error("provenance worker failed", None))?;
+                let is_success = matches!(response, ProvenanceResponse::Provenance(..));
+                let body = serde_json::to_value(&response)
+                    .map_err(|_| McpError::internal_error("response serialization failed", None))?;
+                Ok(finish_text_only(body, is_success, budget))
+            }
+        }
+    }
 }
 
 impl ServerHandler for KiveMcpServer {
     fn get_info(&self) -> ServerConfig {
+        if self.options.minimal {
+            return ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+                .with_server_info(Implementation::new("kive-mcp", env!("CARGO_PKG_VERSION")))
+                .with_instructions(
+                    "Read-only Python static integer verifier. Target code is never executed.",
+                );
+        }
         let mode = match self.options.session.requested() {
             kive_core::Strategy::Auto => "auto (optional SQLite)",
             kive_core::Strategy::Persistent => "persistent",
             kive_core::Strategy::Fresh => "fresh",
+            kive_core::Strategy::Memory => "memory (L1 cache)",
+            kive_core::Strategy::Tiered => "tiered (L1 + selective SQLite)",
         };
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(
@@ -310,6 +604,16 @@ impl ServerHandler for KiveMcpServer {
             return Err(McpError::internal_error("workspace root changed", None));
         }
         let call = async {
+            if self.options.minimal {
+                return match request.name.as_ref() {
+                    TOOL_MINIMAL_KIVE => self.run_minimal(request.arguments).await,
+                    _ => Err(McpError::new(
+                        McpError::method_not_found::<CallToolRequestMethod>().code,
+                        "unknown tool",
+                        None,
+                    )),
+                };
+            }
             match request.name.as_ref() {
                 TOOL_FIND_SOURCE => self.run_find_source(request.arguments).await,
                 TOOL_INSPECT_FACT => self.run_inspect_fact(request.arguments).await,
@@ -323,7 +627,11 @@ impl ServerHandler for KiveMcpServer {
         };
         tokio::select! {
             biased;
-            _ = _context.ct.cancelled() => Err(McpError::internal_error("request cancelled",None)),
+            _ = _context.ct.cancelled() => Err(McpError::new(
+                rmcp::model::ErrorCode(-32800),
+                "request cancelled",
+                None,
+            )),
             result = call => result,
         }
     }
@@ -365,6 +673,33 @@ fn update_payload_bytes(body: &mut Value) -> usize {
         estimate = actual;
     }
     serialized_len(body)
+}
+
+fn finish_text_only(body: Value, is_success: bool, budget: usize) -> CallToolResponse {
+    let encoded = serde_json::to_string(&body).expect("serializable JSON value");
+    if encoded.len() <= budget {
+        let content = vec![ContentBlock::text(encoded)];
+        return if is_success {
+            CallToolResult::success(content).into()
+        } else {
+            CallToolResult::error(content).into()
+        };
+    }
+    let err = serde_json::to_string(&json!({
+        "status": "unknown",
+        "reason": format!("insufficient budget: need {} bytes", encoded.len()),
+    }))
+    .expect("serializable JSON error");
+    CallToolResult::error(vec![ContentBlock::text(err)]).into()
+}
+
+fn build_minimal_tool() -> Tool {
+    Tool::new(
+        TOOL_MINIMAL_KIVE,
+        "Read-only Python verifier. op: f=fact(default, e=true inline evidence), s=source(d=0..8), e=evidence(ref), p=provenance.",
+        schema_for_input::<MinimalParams>().expect("valid minimal input schema"),
+    )
+    .with_annotations(read_only_annotations("KIVE"))
 }
 
 fn finish_with_budget(mut body: Value, is_success: bool, budget: usize) -> CallToolResponse {
@@ -476,8 +811,8 @@ fn diagnostics_schema(include_stats: bool) -> Value {
                             "estimated_variable_ns", "engine_ns"
                         ],
                         "properties": {
-                            "requested": { "enum": ["auto", "persistent", "fresh"] },
-                            "selected": { "enum": ["persistent", "fresh"] },
+                            "requested": { "enum": ["auto", "persistent", "fresh", "memory", "tiered"] },
+                            "selected": { "enum": ["persistent", "fresh", "memory", "tiered"] },
                             "scope": { "enum": ["full", "scoped"] },
                             "reason": { "type": "string" },
                             "fallback": { "type": ["string", "null"] },
@@ -707,4 +1042,29 @@ fn build_inspect_provenance_tool(compact: bool) -> Tool {
     .with_title("Inspect Knowledge Provenance")
     .with_raw_output_schema(raw_object_schema(output_schema))
     .with_annotations(read_only_annotations("Inspect Knowledge Provenance"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn independent_sessions_do_not_alias_evidence_references() {
+        let mut first = EvidenceRefs::default();
+        let old = first
+            .insert("session.TTL_SECONDS".into(), 1800, vec![])
+            .unwrap();
+        let mut second = EvidenceRefs::default();
+        let new = second
+            .insert("settings.MINUTES".into(), 30, vec![])
+            .unwrap();
+        assert!(second.get(&old).is_none());
+        assert_eq!(second.get(&new).unwrap().value, 30);
+        for _ in 0..MAX_EVIDENCE_REFS {
+            second
+                .insert("settings.MINUTES".into(), 30, vec![])
+                .unwrap();
+        }
+        assert!(second.get(&new).is_none());
+    }
 }

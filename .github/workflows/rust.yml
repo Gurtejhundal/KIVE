@@ -44,3 +44,5 @@ jobs:
           python tests/mcp/audit_client.py --bin-dir target/release --compact
           python tests/mcp/demo.py --bin-dir target/release
           python tests/mcp/adaptive.py --bin-dir target/release
+          python benchmarks/m5/test_budget_safety.py
+          python benchmarks/m5/test_review.py
