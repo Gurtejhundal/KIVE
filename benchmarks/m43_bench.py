@@ -8,18 +8,18 @@ from __future__ import annotations
 
 import argparse
 import csv
-import itertools
 import json
 import math
 import os
 import platform
 import random
 import shutil
-import subprocess as sp
 import tempfile
 import time
 from pathlib import Path
 from statistics import mean, median
+
+from m5.stdio_client import KiveMcpSession
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = REPO_ROOT / "fixtures" / "m1"
@@ -59,85 +59,6 @@ def make_dense10(root: Path) -> None:
         (root / f"m{i}.py").write_text(f"{imps}V{i} = {expr}\n", encoding="utf-8")
 
 
-class RawMcp:
-    def __init__(self, binary: Path, args: list[str]) -> None:
-        self.binary = binary
-        self.args = args
-        self.proc = sp.Popen([str(binary), *args], stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE)
-        self.ids = itertools.count(1)
-        self.init_bytes = 0
-        self.instructions_bytes = 0
-
-    def __enter__(self) -> RawMcp:
-        self.send(
-            "initialize",
-            {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "kive-m43", "version": "1"}},
-            0,
-        )
-        line = self.proc.stdout.readline()
-        self.init_bytes = len(line)
-        msg = json.loads(line)
-        instr = msg["result"].get("instructions", "")
-        self.instructions_bytes = len(instr.encode("utf-8"))
-        self.send("notifications/initialized", {})
-        return self
-
-    def __exit__(self, *exc) -> None:
-        assert self.proc.stdin is not None
-        self.proc.stdin.close()
-        rc = self.proc.wait(timeout=30)
-        stderr = self.proc.stderr.read().decode("utf-8", errors="replace") if self.proc.stderr else ""
-        if rc != 0:
-            raise RuntimeError(f"kive-mcp exited {rc}: {stderr}")
-
-    def send(self, method: str, params: dict | None = None, seq: int | None = None) -> None:
-        msg: dict = {"jsonrpc": "2.0", "method": method}
-        if params is not None:
-            msg["params"] = params
-        if seq is not None:
-            msg["id"] = seq
-        assert self.proc.stdin is not None
-        self.proc.stdin.write((json.dumps(msg) + "\n").encode("utf-8"))
-        self.proc.stdin.flush()
-
-    def request(self, method: str, params: dict | None = None) -> tuple[dict, int, float]:
-        seq = next(self.ids)
-        t0 = time.perf_counter_ns()
-        self.send(method, params, seq)
-        assert self.proc.stdout is not None
-        line = self.proc.stdout.readline()
-        dt_ms = (time.perf_counter_ns() - t0) / 1e6
-        if not line:
-            raise RuntimeError("unexpected EOF from kive-mcp")
-        msg = json.loads(line)
-        assert msg["id"] == seq, msg
-        return msg, len(line), dt_ms
-
-    def call_tool(self, name: str, arguments: dict) -> tuple[dict, int, int, float]:
-        req_args_bytes = jbytes({"name": name, "arguments": arguments})
-        msg, wire, dt_ms = self.request("tools/call", {"name": name, "arguments": arguments})
-        res = msg["result"]
-        if res.get("structuredContent") is not None:
-            body = res["structuredContent"]
-            payload = jbytes(body)
-        else:
-            txt = res["content"][0]["text"]
-            body = json.loads(txt)
-            payload = len(txt.encode("utf-8"))
-        return body, wire, payload + req_args_bytes * 0, dt_ms
-
-    def pipeline(self, calls: list[tuple[str, dict]]) -> tuple[list[dict], float]:
-        t0 = time.perf_counter_ns()
-        for name, arguments in calls:
-            self.send("tools/call", {"name": name, "arguments": arguments}, next(self.ids))
-        replies = []
-        assert self.proc.stdout is not None
-        for _ in range(len(calls)):
-            line = self.proc.stdout.readline()
-            replies.append(json.loads(line))
-        return replies, (time.perf_counter_ns() - t0) / 1e6
-
-
 def bench_communication(binary: Path) -> dict:
     """Measure Layer 1 wire, Layer 2 model-facing, Layer 2b char/4 estimates, Layer 3 null."""
     native_schema = [
@@ -157,9 +78,9 @@ def bench_communication(binary: Path) -> dict:
         root = Path(tmp) / "src"
         shutil.copytree(FIXTURES, root)
         for label, extra in profiles:
-            with RawMcp(binary, ["--root", str(root), *extra]) as mcp:
-                list_msg, list_wire, _ = mcp.request("tools/list", {})
-                tools = list_msg["result"]["tools"]
+            with KiveMcpSession(binary, ["--root", str(root), *extra]) as mcp:
+                list_wire = mcp.tools_schema_bytes
+                tools = mcp.tools
                 stripped = [{k: t[k] for k in ("name", "description", "inputSchema") if k in t} for t in tools]
                 output_schemas = [t.get("outputSchema") for t in tools if "outputSchema" in t]
                 model_def = jbytes(stripped)
@@ -260,7 +181,7 @@ def bench_execution_breakeven(binary: Path) -> list[dict]:
                 args = ["--root", str(root), *extra] + (["--db", str(db)] if use_db else [])
                 tool = "kive" if label == "minimal_tiered" else "inspect_fact"
                 params = {"q": "session.TTL_SECONDS"} if label == "minimal_tiered" else {"symbol": "session.TTL_SECONDS"}
-                with RawMcp(binary, args) as mcp:
+                with KiveMcpSession(binary, args) as mcp:
                     # Cold call + warm calls
                     _, _, _, cold_ms = mcp.call_tool(tool, params)
                     warm_ms = []
@@ -300,7 +221,7 @@ def bench_scaling(binary: Path) -> list[dict]:
             for label, use_db, extra in configs:
                 db = tp / f"{name}_{label}.sqlite"
                 args = ["--root", str(root), *extra] + (["--large-workspace"] if large else []) + (["--db", str(db)] if use_db else [])
-                with RawMcp(binary, args) as mcp:
+                with KiveMcpSession(binary, args) as mcp:
                     mcp.call_tool("inspect_fact", {"symbol": "m9.V9"})
                     times = []
                     for _ in range(7 if n <= 1000 else 5):
@@ -320,7 +241,7 @@ def bench_scaling(binary: Path) -> list[dict]:
         for label, use_db, extra in configs:
             db = tp / f"dense10_{label}.sqlite"
             args = ["--root", str(root), *extra] + (["--db", str(db)] if use_db else [])
-            with RawMcp(binary, args) as mcp:
+            with KiveMcpSession(binary, args) as mcp:
                 mcp.call_tool("inspect_fact", {"symbol": "m9.V9"})
                 times = []
                 for _ in range(11):
@@ -369,7 +290,7 @@ def bench_edit_frequency_and_heldout(binary: Path) -> dict:
                     args = ["--root", str(root), *extra] + (["--db", str(db)] if use_db else [])
                     times = []
                     stale = 0
-                    with RawMcp(binary, args) as mcp:
+                    with KiveMcpSession(binary, args) as mcp:
                         for kind, expected_min in ops:
                             if kind == "edit":
                                 lines = [f"C{i} = {i}\n" for i in range(assign)]
@@ -408,7 +329,7 @@ def bench_concurrency(binary: Path) -> list[dict]:
         for mode, use_db, extra in configs:
             db = tp / f"conc_{mode}.sqlite"
             args = ["--root", str(root), *extra] + (["--db", str(db)] if use_db else [])
-            with RawMcp(binary, args) as mcp:
+            with KiveMcpSession(binary, args) as mcp:
                 # Warm twice so tiered persists once and returns to L1
                 for _ in range(3):
                     mcp.call_tool("inspect_fact", {"symbol": "session.TTL_SECONDS"})
@@ -440,7 +361,7 @@ def bench_real_python_repo(binary: Path) -> dict:
                 continue
             shutil.copy2(p, root / p.name)
             copied.append(p.name)
-        with RawMcp(binary, ["--root", str(root), "--minimal", "--scoped", "--strategy", "tiered"]) as mcp:
+        with KiveMcpSession(binary, ["--root", str(root), "--minimal", "--scoped", "--strategy", "tiered"]) as mcp:
             s_body, s_wire, _, s_ms = mcp.call_tool("kive", {"op": "s", "q": "bootstrap", "d": 0})
             f_body, f_wire, _, f_ms = mcp.call_tool("kive", {"op": "f", "q": "analyze.analyze"})
         return {
@@ -464,6 +385,8 @@ def main() -> None:
     if not binary.is_file():
         raise SystemExit(f"Missing binary: {binary}")
     args.out.mkdir(parents=True, exist_ok=True)
+    if any(args.out.iterdir()):
+        parser.error("choose an empty output directory to preserve previous results")
 
     summary = {
         "platform": platform.platform(),

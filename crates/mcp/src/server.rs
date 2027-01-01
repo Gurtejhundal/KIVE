@@ -34,15 +34,29 @@ struct RefEntry {
 
 #[derive(Default)]
 struct EvidenceRefs {
-    next_id: u64,
     entries: HashMap<String, RefEntry>,
     order: VecDeque<String>,
 }
 
 impl EvidenceRefs {
-    fn insert(&mut self, symbol: String, value: i64, digests: Vec<(String, String)>) -> String {
-        self.next_id += 1;
-        let id = format!("k{}", self.next_id);
+    fn insert(
+        &mut self,
+        symbol: String,
+        value: i64,
+        digests: Vec<(String, String)>,
+    ) -> Result<String, McpError> {
+        // A client can reconnect to a new process while retaining old refs.
+        // Never recycle a process-local counter as an externally visible ID.
+        let mut bytes = [0; 16];
+        getrandom::fill(&mut bytes)
+            .map_err(|_| McpError::internal_error("cannot allocate evidence reference", None))?;
+        let id = format!("k{:032x}", u128::from_le_bytes(bytes));
+        if self.entries.contains_key(&id) {
+            return Err(McpError::internal_error(
+                "duplicate evidence reference",
+                None,
+            ));
+        }
         self.entries.insert(
             id.clone(),
             RefEntry {
@@ -57,7 +71,7 @@ impl EvidenceRefs {
                 self.entries.remove(&oldest);
             }
         }
-        id
+        Ok(id)
     }
 
     fn get(&self, id: &str) -> Option<RefEntry> {
@@ -393,7 +407,7 @@ impl KiveMcpServer {
                             .refs
                             .lock()
                             .map_err(|_| McpError::internal_error("ref store unavailable", None))?
-                            .insert(symbol, value, digests);
+                            .insert(symbol, value, digests)?;
                         let payload = if params.e {
                             json!({"status": "verified", "value": value, "ref": ref_id, "evidence": evidence})
                         } else {
@@ -1028,4 +1042,29 @@ fn build_inspect_provenance_tool(compact: bool) -> Tool {
     .with_title("Inspect Knowledge Provenance")
     .with_raw_output_schema(raw_object_schema(output_schema))
     .with_annotations(read_only_annotations("Inspect Knowledge Provenance"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn independent_sessions_do_not_alias_evidence_references() {
+        let mut first = EvidenceRefs::default();
+        let old = first
+            .insert("session.TTL_SECONDS".into(), 1800, vec![])
+            .unwrap();
+        let mut second = EvidenceRefs::default();
+        let new = second
+            .insert("settings.MINUTES".into(), 30, vec![])
+            .unwrap();
+        assert!(second.get(&old).is_none());
+        assert_eq!(second.get(&new).unwrap().value, 30);
+        for _ in 0..MAX_EVIDENCE_REFS {
+            second
+                .insert("settings.MINUTES".into(), 30, vec![])
+                .unwrap();
+        }
+        assert!(second.get(&new).is_none());
+    }
 }

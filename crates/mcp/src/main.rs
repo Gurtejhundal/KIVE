@@ -23,7 +23,7 @@ struct Cli {
     /// Bypass SQLite even if --db is set
     #[arg(long)]
     fresh: bool,
-    /// Execution policy: fresh, persistent (requires --db), or experimental auto (optional cache)
+    /// Execution policy: fresh, persistent (requires --db), or memory, experimental auto or tiered (optional cache)
     #[arg(long)]
     strategy: Option<kive_core::Strategy>,
     /// Limit fact validation to reachable modules (other modules are outside the claim)

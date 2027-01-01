@@ -1,5 +1,11 @@
 # KIVE status
 
+## Current review
+
+[Corrected results and validation](docs/benchmarks/review-699b6b1.md) supersede the native communication and provenance comparisons below. The Windows rerun passed 58 Rust tests, both independent MCP clients, eight regression tests and budget checks. M4.3 remains opt-in. M5 supports offline comparisons and sequential mock resume. Production model evaluation remains open.
+
+## Historical milestone notes
+
 M1 and M2 are published and were reproduced locally on Windows with 12 M1 tests, 10 M2 tests and one contracts doctest passing. The seeded edit replay matched the original counters. See [results](docs/benchmarks/migration.md). Check the current commit's GitHub Actions for platform status.
 
 M3 is implemented and reviewed locally (uncommitted, unpublished) as a read-only stdio MCP server in `crates/mcp` (`kive-mcp`) using `rmcp 3.17.1`, exposing `find_source`, `inspect_fact` and `inspect_provenance` over `kive-core` with zero schema or verification-policy changes. M3 includes bounded in-flight concurrency (8 permits), payload-scoped `max_bytes` budgets (documented separately from the outer JSON-RPC frame), read-only `busy` vs `corrupt` diagnostics, and a portable independent Python MCP SDK check in [tests/mcp/independent_client.py](tests/mcp/independent_client.py). See [M3 notes](docs/m3.md). Cross-platform CI for M3 has not run yet.
@@ -25,3 +31,17 @@ Windows validation passed **50 Rust tests** (`m1`: 12, `m2`: 10, `m4`: 7, `m41`:
 Added opt-in `--minimal` single-tool MCP profile (`kive`, `op=f|s|e|p`, optional inline evidence `e: true` on `op=f`; `739 B` `tools/list` wire, `575 B` model-facing, `45 B` fact-only, `778 B` inline 1-turn vs `823 B` 2-turn `op=f`+`op=e`), safe L2 SQLite optimizations (`OnceLock` Windows SID, `FILE_READ_ATTRIBUTES` preflight, `SELECT`-before-`INSERT`, skip empty commits, `FileId`-verified connection reuse), bounded L1 `MemoryCache` (`256` entries / `8 MiB`, `Arc<Analysis>` + `Expression::approx_bytes`), and `Strategy::Memory`/`Tiered`. Audit repairs fixed Windows case-insensitive directory conflict detection (`SETTINGS/` vs `settings.py`), branch-prefixed `strategy.rs` history keys, and `-32800` MCP cancellation code. Added budget-gated, secret-redacting, resumable M5 runner ([experiment.py](benchmarks/m5/experiment.py), [config.example.json](benchmarks/m5/config.example.json), [test_budget_safety.py](benchmarks/m5/test_budget_safety.py)).
 
 Local Windows validation passed **57 Rust tests** (`m1`: 12, `m2`: 10, `m4`: 7, `m41`: 6, `kive-core` unit: 8, `m3`: 13, `kive-contracts` doctest: 1), `fmt`, `clippy -D warnings`, release build, 128-package license check, 8 Python MCP checks, `test_budget_safety.py`, and M4.3 reproduction (`0` stale across `960` held-out queries `741293`/`319547`). M4.1 `auto` remains experimental and untuned. PR #1 remains open/unmerged (covering M3–M4.2 + initial M5 offline). M4.3 is **conditionally ready for M5** pending commit/CI on Ubuntu & macOS, pinned real-repo snapshots, and live-adapter authorization. [M4.3 results](docs/benchmarks/m4.3-results.md) · [M4.3 decisions](docs/decisions/m4.3-communication-and-tiers.md).
+
+## Review of stacked PR #2 at 699b6b1
+
+Earlier local-only notes are historical. PR #1 and PR #2 were open at review.
+The review patch changes MCP reference identity and offline measurement rules.
+The independent reviewer reported 57 Rust tests on Linux including the doctest,
+the MCP clients, budget checks and eight additional Python regression tests.
+The Windows-only test was excluded by its platform guard.
+
+With seed 20270101, the offline runner executed 36 fixtures across six arms
+and three trials. Every arm passed all 102 general observations. Only fixed
+persistent scoped execution returned the requested graph facts for both
+provenance tasks in every trial. The mock results cannot establish real-agent
+costs, latency or token savings. See the current review for subsequent validation.

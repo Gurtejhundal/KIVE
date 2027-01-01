@@ -1,4 +1,4 @@
-# Third-party dependencies for M1 through M4.1
+# Third-party dependencies for M1 through M4.3
 
 Original project contributions use MIT OR Apache-2.0. M1–M3 use published Rust packages through their APIs. [Cargo.lock](Cargo.lock) records exact versions and registry checksums for the workspace. [Packaged notices](licenses/THIRD-PARTY.txt) group identical license texts by package, version and upstream filename, including build, test and platform-specific dependencies. Include the notices with distributed binaries.
 
@@ -9,6 +9,7 @@ Original project contributions use MIT OR Apache-2.0. M1–M3 use published Rust
 | [blake3 1.8.9](https://docs.rs/crate/blake3/1.8.9/source/) | Whole-file fingerprints and fixture checks | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception |
 | [ignore 0.4.35](https://docs.rs/crate/ignore/0.4.35/source/) | Root ignore rules | Unlicense OR MIT |
 | [libc 0.2.192](https://docs.rs/crate/libc/0.2.192/source/) | Unix file-open flags | MIT OR Apache-2.0 |
+| [getrandom 0.4.4](https://docs.rs/crate/getrandom/0.4.4/source/) | Operating system randomness for ephemeral MCP evidence references | MIT OR Apache-2.0 |
 | [serde 1.0.230](https://docs.rs/crate/serde/1.0.230/source/) | Engine output serialization | MIT OR Apache-2.0 |
 | [serde_json 1.0.158](https://docs.rs/crate/serde_json/1.0.158/source/) | CLI and MCP output serialization and test assertions | MIT OR Apache-2.0 |
 | [clap 4.6.10](https://docs.rs/crate/clap/4.6.10/source/) | CLI and MCP server startup arguments | MIT OR Apache-2.0 |

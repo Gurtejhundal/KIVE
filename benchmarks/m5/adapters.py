@@ -7,10 +7,8 @@ All provider token counts and inference costs remain None (null in JSONL).
 from __future__ import annotations
 
 import ast
-import itertools
 import json
 import os
-import subprocess as sp
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -18,6 +16,8 @@ from pathlib import Path
 from typing import Any
 
 from blake3 import blake3
+
+from stdio_client import KiveMcpSession
 
 EXE_SUFFIX = ".exe" if os.name == "nt" else ""
 
@@ -30,6 +30,7 @@ class AdapterOutcome:
     tool_calls: dict[str, int] = field(default_factory=dict)
     tool_definition_bytes: int = 0  # Layer 1: raw tools/list wire bytes
     model_facing_tool_def_bytes: int = 0  # Layer 2: name+description+inputSchema (no outputSchema)
+    argument_bytes: int = 0
     tool_response_bytes: int = 0  # Layer 1: raw tools/call wire bytes
     model_facing_tool_resp_bytes: int = 0  # Layer 2: single JSON response payload bytes
     source_bytes_read: int | None = 0  # None when omitted by --compact / --minimal
@@ -54,91 +55,13 @@ class ModelAdapter(ABC):
         raise NotImplementedError
 
 
-class KiveMcpSession:
-    """Thin stdio JSON-RPC client around compiled `kive-mcp`."""
-
-    def __init__(self, binary: Path, args: list[str], timeout_sec: float) -> None:
-        self.timeout_sec = timeout_sec
-        self.proc = sp.Popen(
-            [str(binary), *args],
-            stdin=sp.PIPE,
-            stdout=sp.PIPE,
-            stderr=sp.PIPE,
-        )
-        self.ids = itertools.count(1)
-        self._send(
-            "initialize",
-            {
-                "protocolVersion": "2025-11-25",
-                "capabilities": {},
-                "clientInfo": {"name": "kive-m5-offline", "version": "0.1.0"},
-            },
-            0,
-        )
-        msg, _ = self._recv(0)
-        assert msg["result"]["protocolVersion"] == "2025-11-25", msg
-        self._send("notifications/initialized", {})
-        list_msg, list_wire = self.request("tools/list", {})
-        self.tools = list_msg["result"]["tools"]
-        self.tools_schema_bytes = list_wire
-        stripped = [
-            {k: t[k] for k in ("name", "description", "inputSchema") if k in t}
-            for t in self.tools
-        ]
-        self.model_facing_schema_bytes = len(
-            json.dumps(stripped, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-        )
-
-    def _send(self, method: str, params: dict[str, Any], seq: int | None = None) -> None:
-        payload: dict[str, Any] = {"jsonrpc": "2.0", "method": method, "params": params}
-        if seq is not None:
-            payload["id"] = seq
-        assert self.proc.stdin is not None
-        self.proc.stdin.write((json.dumps(payload) + "\n").encode("utf-8"))
-        self.proc.stdin.flush()
-
-    def _recv(self, seq: int) -> tuple[dict[str, Any], int]:
-        assert self.proc.stdout is not None
-        line = self.proc.stdout.readline()
-        if not line:
-            stderr = self.proc.stderr.read().decode("utf-8", errors="replace") if self.proc.stderr else ""
-            raise RuntimeError(f"kive-mcp exited unexpectedly: {stderr}")
-        msg = json.loads(line)
-        assert msg["id"] == seq, msg
-        return msg, len(line)
-
-    def request(self, method: str, params: dict[str, Any]) -> tuple[dict[str, Any], int]:
-        seq = next(self.ids)
-        self._send(method, params, seq)
-        return self._recv(seq)
-
-    def call_tool(self, name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], int, int, float]:
-        t0 = time.perf_counter_ns()
-        msg, wire_bytes = self.request("tools/call", {"name": name, "arguments": arguments})
-        elapsed_ms = (time.perf_counter_ns() - t0) / 1e6
-        if "error" in msg:
-            err_body = {"status": "unknown", "reason": msg["error"].get("message", "protocol error")}
-            return err_body, wire_bytes, len(json.dumps(err_body, separators=(",", ":")).encode("utf-8")), elapsed_ms
-        result = msg["result"]
-        if "structuredContent" in result and result["structuredContent"] is not None:
-            body = result["structuredContent"]
-            payload_bytes = len(json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
-        else:
-            text = result["content"][0]["text"]
-            body = json.loads(text)
-            payload_bytes = len(text.encode("utf-8"))
-        return body, wire_bytes, payload_bytes, elapsed_ms
-
-    def close(self) -> None:
-        if self.proc.stdin is not None:
-            self.proc.stdin.close()
-        rc = self.proc.wait(timeout=self.timeout_sec)
-        if self.proc.stdout is not None:
-            self.proc.stdout.close()
-        if self.proc.stderr is not None:
-            self.proc.stderr.close()
-        if rc != 0:
-            raise RuntimeError(f"kive-mcp exited with status {rc}")
+def progressive_evidence(fact: dict, reply: dict) -> list[dict]:
+    if (reply.get("status") != "evidence" or reply.get("ref") != fact["ref"]
+            or type(fact.get("value")) is not int
+            or type(reply.get("value")) is not int or reply["value"] != fact["value"]
+            or not isinstance(reply.get("evidence"), list) or not reply["evidence"]):
+        raise RuntimeError("evidence response does not match the verified fact")
+    return reply["evidence"]
 
 
 NATIVE_TOOL_SCHEMA = [
@@ -220,15 +143,27 @@ def _run_native_or_cached(
     # re-read/re-parse the exact same file 256 times inside one expression query.
     query_asts: dict[str, tuple[bytes, str, ast.Module]] = {}
 
+    # Count simulated native tool traffic, never the grader's derived AST
+    # evidence. Search returns matching file names, then read the candidates.
+    def record_tool(name: str, arguments: dict, response: dict) -> None:
+        def size(obj: dict) -> int:
+            return len(json.dumps(obj, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+
+        out.tool_calls[name] = out.tool_calls.get(name, 0) + 1
+        out.argument_bytes += size(arguments)
+        out.tool_response_bytes += size(response)
+        out.model_facing_tool_resp_bytes += size(response)
+
     def read_mod(name: str) -> tuple[bytes, str, ast.Module]:
         if name in query_asts:
             return query_asts[name]
         p = root / f"{name}.py"
         if not p.is_file():
+            record_tool("read_file", {"path": p.name}, {"error": "missing file"})
             raise FileNotFoundError(name)
         raw = p.read_bytes()
         out.source_bytes_read = (out.source_bytes_read or 0) + len(raw)
-        out.tool_calls["read_file"] = out.tool_calls.get("read_file", 0) + 1
+        record_tool("read_file", {"path": p.name}, {"source": raw.decode("utf-8")})
         digest = blake3(raw).hexdigest()
         if file_cache is not None and name in file_cache and file_cache[name][0] == digest:
             out.reused_facts = (out.reused_facts or 0) + 1
@@ -246,18 +181,20 @@ def _run_native_or_cached(
     try:
         if tool_kind == "find_source":
             depth = int(agent_task.get("depth", 0))
-            out.tool_calls["search_files"] = 1
-            hits = []
+            candidates = []
             for p in sorted(root.glob("*.py")):
                 raw = p.read_bytes()
                 out.source_bytes_read += len(raw)
-                text = raw.decode("utf-8")
-                if target.lower() in text.lower():
-                    tree = ast.parse(text)
-                    out.parses += 1
-                    for stmt in tree.body:
-                        if isinstance(stmt, (ast.FunctionDef, ast.ClassDef)) and target.lower() in stmt.name.lower():
-                            hits.append((f"{p.stem}.{stmt.name}", p, raw, blake3(raw).hexdigest(), stmt, tree))
+                if target.lower() in raw.decode("utf-8").lower():
+                    candidates.append(p.name)
+            record_tool("search_files", {"query": target}, {"paths": candidates})
+            hits = []
+            for filename in candidates:
+                p = root / filename
+                raw, digest, tree = read_mod(p.stem)
+                for stmt in tree.body:
+                    if isinstance(stmt, (ast.FunctionDef, ast.ClassDef)) and target.lower() in stmt.name.lower():
+                        hits.append((f"{p.stem}.{stmt.name}", p, raw, digest, stmt, tree))
             if len(hits) == 1:
                 sym, p, raw, dig, stmt, tree = hits[0]
                 out.status = "source"
@@ -344,15 +281,12 @@ def _run_native_or_cached(
             out.status = "verified"
             out.value = val
             out.evidence = evidence
-    except Exception:
+    except (ValueError, SyntaxError, FileNotFoundError, OverflowError):
         out.status = "unknown"
         out.value = None
         out.evidence = []
 
     out.raw_response = {"status": out.status, "value": out.value, "evidence": out.evidence}
-    resp_bytes = len(json.dumps(out.raw_response, separators=(",", ":")).encode("utf-8"))
-    out.tool_response_bytes = resp_bytes
-    out.model_facing_tool_resp_bytes = resp_bytes
     out.local_compute_ms = (time.perf_counter_ns() - t0) / 1e6
     return out
 
@@ -404,7 +338,7 @@ class MockDeterministicAdapter(ModelAdapter):
                         "status": body["status"],
                         "value": body["value"],
                         "ref": body["ref"],
-                        "evidence": ev_body.get("evidence", []),
+                        "evidence": progressive_evidence(body, ev_body),
                     }
             return AdapterOutcome(
                 status=body.get("status", "unknown"),

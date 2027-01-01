@@ -1,12 +1,13 @@
 """Budget-gated, resumable M5 experiment runner (dry-run & mock provider only).
 
-Paid API calls are blocked unless explicitly enabled AND credentials are passed
-via environment variable. Zero API keys are stored in logs or JSONL artifacts.
+Only mock execution is implemented. Live execution is always refused. Zero API keys are stored in logs or JSONL artifacts.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
+import math
 import json
 import os
 import random
@@ -17,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from adapters import ArmContext, EXE_SUFFIX, KiveMcpSession, _native_schema_bytes, _run_native_or_cached
+from adapters import ArmContext, EXE_SUFFIX, KiveMcpSession, _native_schema_bytes, _run_native_or_cached, progressive_evidence
 from runner import REPO_ROOT, grade, seed_workspace, apply_edits
 from tasks import TaskSpec, build_tasks
 
@@ -55,7 +56,15 @@ class BudgetGuard:
     requests_made: int = 0
     spent_usd: float = 0.0
 
+    def __post_init__(self) -> None:
+        if (type(self.max_budget_usd) not in (int, float) or not 0 <= self.max_budget_usd < math.inf
+                or any(type(n) is not int or n < 0 for n in (self.max_requests, self.max_tokens_per_task))):
+            raise ValueError("invalid budget limits")
+
     def check_before_request(self, projected_usd: float = 0.0, projected_tokens: int = 0) -> None:
+        if (type(projected_usd) not in (int, float) or not 0 <= projected_usd < math.inf
+                or type(projected_tokens) is not int or projected_tokens < 0):
+            raise ValueError("invalid usage estimate")
         if self.requests_made + 1 > self.max_requests:
             raise BudgetExceeded(f"max_requests ({self.max_requests}) reached")
         if self.spent_usd + projected_usd > self.max_budget_usd:
@@ -69,6 +78,8 @@ class BudgetGuard:
             )
 
     def record(self, actual_usd: float | None = None) -> None:
+        if actual_usd is not None and (type(actual_usd) not in (int, float) or not 0 <= actual_usd < math.inf):
+            raise ValueError("invalid recorded cost")
         self.requests_made += 1
         if actual_usd is not None:
             self.spent_usd += actual_usd
@@ -118,10 +129,10 @@ def run_arm_mock(arm: str, task: TaskSpec, root: Path, mcp: KiveMcpSession | Non
             "raw_response": out.raw_response,
             "tool_def_wire_bytes": out.tool_definition_bytes,
             "tool_def_model_bytes": out.model_facing_tool_def_bytes,
-            "tool_arg_bytes": len(json.dumps(task.to_agent_view(), separators=(",", ":")).encode("utf-8")),
+            "tool_arg_bytes": out.argument_bytes,
             "tool_resp_wire_bytes": out.tool_response_bytes,
             "tool_resp_model_bytes": out.model_facing_tool_resp_bytes,
-            "conversation_history_bytes": out.model_facing_tool_def_bytes + out.model_facing_tool_resp_bytes,
+            "conversation_history_bytes": out.model_facing_tool_def_bytes + out.argument_bytes + out.model_facing_tool_resp_bytes,
             "llm_requests": 1,
             "tool_call_count": sum(out.tool_calls.values()),
             "evidence_fetches": 0,
@@ -162,7 +173,7 @@ def run_arm_mock(arm: str, task: TaskSpec, root: Path, mcp: KiveMcpSession | Non
                 eb, ew, ep, _ = mcp.call_tool("kive", ev_args)
                 wire += ew
                 payload += ep
-                ev = eb.get("evidence", [])
+                ev = progressive_evidence(body, eb)
                 ev_fetches = 1
                 tool_calls += 1
                 llm_reqs += 1
@@ -208,10 +219,13 @@ def load_completed_keys(jsonl_path: Path) -> set[tuple[int, str, str]]:
     if not jsonl_path.is_file():
         return done
     for line in jsonl_path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
         r = json.loads(line)
-        done.add((int(r["trial"]), str(r["task_id"]), str(r["arm"])))
+        if type(r.get("trial")) is not int or type(r.get("task_correct")) is not bool or "error" not in r:
+            raise ValueError("invalid completed attempt")
+        key = (r["trial"], r["task_id"], r["arm"])
+        if key in done:
+            raise ValueError("duplicate completed run")
+        done.add(key)
     return done
 
 
@@ -227,14 +241,27 @@ def run_experiment(
         raise AuthorizationRequired(
             f"provider={provider!r} requires explicit --allow-paid-api authorization"
         )
+    if provider != "mock" and not config.get("dry_run", False):
+        raise AuthorizationRequired("Live adapters are unavailable. Refusing mock substitution.")
     env_secret = os.environ.get(config.get("api_key_env", "KIVE_BENCH_API_KEY"))
     tasks = build_tasks()
     if limit_tasks is not None:
+        if type(limit_tasks) is not int or limit_tasks <= 0:
+            raise ValueError("expected a positive task limit")
         tasks = tasks[:limit_tasks]
     arms = list(config["arms"])
-    trials = int(config["trials"])
+    if not arms or len(set(arms)) != len(arms):
+        raise ValueError("expected distinct experiment arms")
+    trials = config["trials"]
+    if any(type(n) is not int or n <= 0 for n in (trials, config["budget_bytes"])):
+        raise ValueError("expected positive integer trials and response budget")
+    if not 0 < config["timeout_sec"] < math.inf:
+        raise ValueError("expected a positive finite timeout")
+    guard = BudgetGuard(config["max_budget_usd"], config["max_requests"], config["max_tokens_per_task"])
     out_dir.mkdir(parents=True, exist_ok=True)
     jsonl_path = out_dir / "raw.jsonl"
+    needs_mcp = [make_arm_args(arm, out_dir, out_dir / "cache.sqlite", config["budget_bytes"]) is not None
+                 for arm in arms]
 
     if config.get("dry_run", False):
         plan = {
@@ -250,12 +277,45 @@ def run_experiment(
         (out_dir / "dry_run_plan.json").write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
         return plan
 
-    guard = BudgetGuard(
-        max_budget_usd=float(config["max_budget_usd"]),
-        max_requests=int(config["max_requests"]),
-        max_tokens_per_task=int(config["max_tokens_per_task"]),
-    )
+    if not binary.is_file() and any(needs_mcp):
+        raise ValueError("missing MCP binary")
+    # A resumed experiment may raise its cap, but must keep its inputs and
+    # completed attempts. Never silently append to legacy or unrelated runs.
+    identity = {
+        "config": {k: v for k, v in config.items() if k not in {"max_requests", "max_budget_usd"}},
+        "binary": hashlib.sha256(binary.read_bytes()).hexdigest() if binary.is_file() else None,
+        "limit_tasks": limit_tasks,
+        "sources": {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                    for p in sorted(Path(__file__).parent.glob("*.py"))},
+        "fixtures": {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                     for p in sorted((REPO_ROOT / "fixtures/m1").glob("*.py"))},
+    }
+    fingerprint = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+    manifest = out_dir / "run.sha256"
+    summary_path = out_dir / "run_meta.json"
+    if manifest.exists():
+        if manifest.read_text().strip() != fingerprint:
+            raise ValueError("experiment inputs changed, choose a new output directory")
+        if not jsonl_path.is_file():
+            raise ValueError("missing experiment records")
+    elif jsonl_path.exists() or summary_path.exists() or (out_dir / "meta.json").exists():
+        raise ValueError("cannot resume an unversioned run")
+    else:
+        with manifest.open("x", encoding="ascii") as stamp:
+            stamp.write(fingerprint + "\n")
+        jsonl_path.touch(exist_ok=False)
     completed = load_completed_keys(jsonl_path)
+    task_ids = {task.task_id for task in tasks}
+    if any(not 0 <= t < trials or task not in task_ids or arm not in arms for t, task, arm in completed):
+        raise ValueError("attempt outside experiment design")
+    if summary_path.exists() and json.loads(summary_path.read_text(encoding="utf-8"))["requests_made"] > len(completed):
+        raise ValueError("experiment records lost since previous run")
+    guard.requests_made = len(completed)
+    if jsonl_path.exists() and jsonl_path.stat().st_size:
+        with jsonl_path.open("rb") as f:
+            f.seek(-1, 2)
+            if f.read(1) != b"\n":
+                raise ValueError("incomplete JSONL record, recover before resuming")
     rng = random.Random(int(config["seed"]))
     written = 0
     skipped = 0
@@ -282,9 +342,11 @@ def run_experiment(
                         seed_workspace(root, task.fixture)
                         db = tp / "cache.sqlite"
                         args = make_arm_args(arm, root, db, int(config["budget_bytes"]))
-                        mcp = KiveMcpSession(binary, args, float(config["timeout_sec"])) if args is not None else None
+                        mcp = None
                         file_cache: dict | None = {} if arm == "B_file_cache" else None
                         try:
+                            if args is not None:
+                                mcp = KiveMcpSession(binary, args, float(config["timeout_sec"]))
                             if task.pre_query:
                                 seed_t = TaskSpec(
                                     task_id=f"{task.task_id}_seed",
@@ -365,7 +427,7 @@ def run_experiment(
         "requests_made": guard.requests_made,
         "spent_usd": None if provider == "mock" else guard.spent_usd,
     }
-    (out_dir / "run_meta.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return summary
 
 

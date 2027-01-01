@@ -42,15 +42,26 @@ def analyze(folder: Path, seed: int = 99123) -> dict:
 
     # Safety check: refuse fabricated token/cost metrics in mock mode.
     for r in rows:
+        if meta["mode"] == "offline_mock_adapter_only" and r["token_measurement_status"] == "provider_reported":
+            raise ValueError("mock rows cannot report provider usage")
         if r["token_measurement_status"] != "provider_reported":
             for col in ("input_tokens", "cached_input_tokens", "uncached_input_tokens", "output_tokens", "inference_cost_usd"):
-                assert r[col] is None, f"Unexpected non-null {col} in non-provider row"
+                if r[col] is not None:
+                    raise ValueError(f"Unexpected non-null {col} in non-provider row")
 
     by_arm: dict[str, list[dict]] = defaultdict(list)
     by_task_arm: dict[tuple[int, str], dict[str, dict]] = defaultdict(dict)
     for r in rows:
+        if r["arm"] in by_task_arm[(r["trial"], r["task_id"])]:
+            raise ValueError("duplicate trial/task/arm row")
         by_arm[r["arm"]].append(r)
         by_task_arm[(r["trial"], r["task_id"])][r["arm"]] = r
+
+    task_ids = set(meta.get("task_ids", [r["task_id"] for r in rows]))
+    expected = {(trial, task) for trial in range(meta["trials"]) for task in task_ids}
+    if (len(task_ids) != meta["task_count"] or set(by_task_arm) != expected
+            or any(set(group) != set(meta["arms"]) for group in by_task_arm.values())):
+        raise ValueError("incomplete or mismatched trial/task/arm matrix")
 
     arms = {}
     for arm, items in sorted(by_arm.items()):

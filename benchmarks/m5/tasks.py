@@ -458,6 +458,8 @@ def build_tasks() -> list[TaskSpec]:
             pre_query=True,
             expected_status="provenance",
             expected_symbol_field="settings.MINUTES",
+            extra={"affected_by_changes": False,
+                   "transitive_dependents": ["session.MINUTES", "session.TTL_SECONDS"]},
         ),
         TaskSpec(
             task_id="T32_provenance_after_edit",
@@ -470,6 +472,7 @@ def build_tasks() -> list[TaskSpec]:
             edits=(("settings.py", "MINUTES = 45\n"),),
             expected_status="provenance",
             expected_symbol_field="session.TTL_SECONDS",
+            extra={"affected_by_changes": True, "direct_inputs": ["session.MINUTES"]},
         ),
         # 14. Sparse dependency graphs (2 tasks)
         TaskSpec(
