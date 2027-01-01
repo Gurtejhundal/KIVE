@@ -1,0 +1,33 @@
+{
+  "milestone": "M5.2",
+  "model": "qwen2.5-coder:1.5b",
+  "model_digest": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+  "quantization": "Q4_K_M",
+  "ollama_version": {
+    "version": "0.40.26"
+  },
+  "ollama_host": "127.0.0.1:11439",
+  "ollama_no_cloud": true,
+  "options": {
+    "temperature": 0,
+    "seed": 20270502,
+    "num_predict": 96,
+    "num_ctx": 8192,
+    "num_thread": 6
+  },
+  "seed": 20270502,
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.12.16 (main, Dec 15 2026, 20:46:48) [MSC v.1944 64 bit (AMD64)]",
+  "binary": "target/release/kive-mcp.exe",
+  "binary_sha256": "744d809d8909809f52177f7569e7ec0e0f2b0e6c9780fd511c2ac4f5b34a0fec",
+  "arms": [
+    "A_native_opt",
+    "B_kive_minimal_inline",
+    "C_kive_minimal_progressive"
+  ],
+  "planned_blocks": 40,
+  "max_calls": 500,
+  "max_minutes": 90.0,
+  "loop_detection": "warn_on_2nd_abort_on_3rd_identical_action_arg",
+  "premature_guess_policy": "scrubbed_to_null_uniformly_across_all_arms"
+}

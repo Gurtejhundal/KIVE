@@ -1,0 +1,106 @@
+{
+  "model": "qwen2.5-coder:1.5b",
+  "num_ctx": 8192,
+  "cases": [
+    {
+      "label": "cold_A",
+      "raw_keys": [
+        "created_at",
+        "done",
+        "done_reason",
+        "eval_count",
+        "eval_duration",
+        "load_duration",
+        "message",
+        "model",
+        "prompt_eval_cached_count",
+        "prompt_eval_count",
+        "prompt_eval_duration",
+        "total_duration"
+      ],
+      "prompt_eval_count": 609,
+      "prompt_eval_duration_ms": 4179.07,
+      "eval_count": 2,
+      "eval_duration_ms": 35.622,
+      "load_duration_ms": 9.659,
+      "total_duration_ms": 4229.855,
+      "wall_ms": 4231.68,
+      "done_reason": "stop"
+    },
+    {
+      "label": "repeat_A",
+      "raw_keys": [
+        "created_at",
+        "done",
+        "done_reason",
+        "eval_count",
+        "eval_duration",
+        "load_duration",
+        "message",
+        "model",
+        "prompt_eval_cached_count",
+        "prompt_eval_count",
+        "prompt_eval_duration",
+        "total_duration"
+      ],
+      "prompt_eval_count": 609,
+      "prompt_eval_duration_ms": 35.614,
+      "eval_count": 2,
+      "eval_duration_ms": 34.624,
+      "load_duration_ms": 5.308,
+      "total_duration_ms": 78.352,
+      "wall_ms": 79.51,
+      "done_reason": "stop"
+    },
+    {
+      "label": "prefix_A_new_suffix",
+      "raw_keys": [
+        "created_at",
+        "done",
+        "done_reason",
+        "eval_count",
+        "eval_duration",
+        "load_duration",
+        "message",
+        "model",
+        "prompt_eval_cached_count",
+        "prompt_eval_count",
+        "prompt_eval_duration",
+        "total_duration"
+      ],
+      "prompt_eval_count": 609,
+      "prompt_eval_duration_ms": 92.004,
+      "eval_count": 2,
+      "eval_duration_ms": 38.453,
+      "load_duration_ms": 5.828,
+      "total_duration_ms": 139.582,
+      "wall_ms": 163.74,
+      "done_reason": "stop"
+    },
+    {
+      "label": "cold_B_diff_prefix",
+      "raw_keys": [
+        "created_at",
+        "done",
+        "done_reason",
+        "eval_count",
+        "eval_duration",
+        "load_duration",
+        "message",
+        "model",
+        "prompt_eval_cached_count",
+        "prompt_eval_count",
+        "prompt_eval_duration",
+        "total_duration"
+      ],
+      "prompt_eval_count": 626,
+      "prompt_eval_duration_ms": 3684.341,
+      "eval_count": 2,
+      "eval_duration_ms": 36.278,
+      "load_duration_ms": 4.253,
+      "total_duration_ms": 3734.254,
+      "wall_ms": 3735.57,
+      "done_reason": "stop"
+    }
+  ]
+}

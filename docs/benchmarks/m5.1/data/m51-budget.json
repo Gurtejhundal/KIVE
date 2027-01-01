@@ -1,0 +1,9 @@
+{
+  "max_calls": 500,
+  "max_minutes": 60.0,
+  "prior_repro_calls": 96,
+  "calls_used": 500,
+  "pilot_calls": 404,
+  "lifecycle_calls": 2,
+  "elapsed_sec": 473.016
+}

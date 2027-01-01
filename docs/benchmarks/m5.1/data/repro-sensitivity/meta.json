@@ -1,0 +1,23 @@
+{
+  "model": "qwen2.5-coder:1.5b",
+  "digest": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+  "version": {
+    "version": "0.40.26"
+  },
+  "options": {
+    "temperature": 0,
+    "seed": 5368945,
+    "num_predict": 48,
+    "num_ctx": 4096,
+    "num_thread": 6
+  },
+  "arms": [
+    "A_native",
+    "E_file_cache",
+    "B_kive_fresh_scoped",
+    "C_kive_persistent_scoped",
+    "F_kive_minimal_tiered"
+  ],
+  "binary": "744d809d8909809f52177f7569e7ec0e0f2b0e6c9780fd511c2ac4f5b34a0fec",
+  "max_calls": 80
+}
