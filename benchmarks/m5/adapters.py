@@ -28,12 +28,14 @@ class AdapterOutcome:
     value: int | None = None
     evidence: list[dict[str, Any]] = field(default_factory=list)
     tool_calls: dict[str, int] = field(default_factory=dict)
-    tool_definition_bytes: int = 0
-    tool_response_bytes: int = 0
-    source_bytes_read: int = 0
+    tool_definition_bytes: int = 0  # Layer 1: raw tools/list wire bytes
+    model_facing_tool_def_bytes: int = 0  # Layer 2: name+description+inputSchema (no outputSchema)
+    tool_response_bytes: int = 0  # Layer 1: raw tools/call wire bytes
+    model_facing_tool_resp_bytes: int = 0  # Layer 2: single JSON response payload bytes
+    source_bytes_read: int | None = 0  # None when omitted by --compact / --minimal
     fallback_reads: int = 0
-    parses: int = 0
-    reused_facts: int = 0
+    parses: int | None = 0  # None when omitted by --compact / --minimal
+    reused_facts: int | None = 0  # None when omitted by --compact / --minimal
     verification_ms: float | None = None
     local_compute_ms: float = 0.0
     raw_response: dict[str, Any] = field(default_factory=dict)
@@ -79,6 +81,13 @@ class KiveMcpSession:
         list_msg, list_wire = self.request("tools/list", {})
         self.tools = list_msg["result"]["tools"]
         self.tools_schema_bytes = list_wire
+        stripped = [
+            {k: t[k] for k in ("name", "description", "inputSchema") if k in t}
+            for t in self.tools
+        ]
+        self.model_facing_schema_bytes = len(
+            json.dumps(stripped, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        )
 
     def _send(self, method: str, params: dict[str, Any], seq: int | None = None) -> None:
         payload: dict[str, Any] = {"jsonrpc": "2.0", "method": method, "params": params}
@@ -103,13 +112,22 @@ class KiveMcpSession:
         self._send(method, params, seq)
         return self._recv(seq)
 
-    def call_tool(self, name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], int, float]:
+    def call_tool(self, name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], int, int, float]:
         t0 = time.perf_counter_ns()
         msg, wire_bytes = self.request("tools/call", {"name": name, "arguments": arguments})
         elapsed_ms = (time.perf_counter_ns() - t0) / 1e6
         if "error" in msg:
-            return {"status": "unknown", "reason": msg["error"].get("message", "protocol error")}, wire_bytes, elapsed_ms
-        return msg["result"]["structuredContent"], wire_bytes, elapsed_ms
+            err_body = {"status": "unknown", "reason": msg["error"].get("message", "protocol error")}
+            return err_body, wire_bytes, len(json.dumps(err_body, separators=(",", ":")).encode("utf-8")), elapsed_ms
+        result = msg["result"]
+        if "structuredContent" in result and result["structuredContent"] is not None:
+            body = result["structuredContent"]
+            payload_bytes = len(json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+        else:
+            text = result["content"][0]["text"]
+            body = json.loads(text)
+            payload_bytes = len(text.encode("utf-8"))
+        return body, wire_bytes, payload_bytes, elapsed_ms
 
     def close(self) -> None:
         if self.proc.stdin is not None:
@@ -190,29 +208,40 @@ def _run_native_or_cached(
     file_cache: dict[str, tuple[str, bytes, ast.Module]] | None,
 ) -> AdapterOutcome:
     t0 = time.perf_counter_ns()
+    native_bytes = _native_schema_bytes()
     out = AdapterOutcome(
         status="unknown",
-        tool_definition_bytes=_native_schema_bytes(),
+        tool_definition_bytes=native_bytes,
+        model_facing_tool_def_bytes=native_bytes,
     )
     tool_kind = agent_task["tool_kind"]
     target = agent_task["target"]
+    # Per-query in-context AST memoization so naive Arm A does not artificially
+    # re-read/re-parse the exact same file 256 times inside one expression query.
+    query_asts: dict[str, tuple[bytes, str, ast.Module]] = {}
 
     def read_mod(name: str) -> tuple[bytes, str, ast.Module]:
+        if name in query_asts:
+            return query_asts[name]
         p = root / f"{name}.py"
         if not p.is_file():
             raise FileNotFoundError(name)
         raw = p.read_bytes()
-        out.source_bytes_read += len(raw)
+        out.source_bytes_read = (out.source_bytes_read or 0) + len(raw)
         out.tool_calls["read_file"] = out.tool_calls.get("read_file", 0) + 1
         digest = blake3(raw).hexdigest()
         if file_cache is not None and name in file_cache and file_cache[name][0] == digest:
-            out.reused_facts += 1
-            return raw, digest, file_cache[name][2]
+            out.reused_facts = (out.reused_facts or 0) + 1
+            res = (raw, digest, file_cache[name][2])
+            query_asts[name] = res
+            return res
         tree = ast.parse(raw.decode("utf-8"), filename=f"{name}.py")
-        out.parses += 1
+        out.parses = (out.parses or 0) + 1
         if file_cache is not None:
             file_cache[name] = (digest, raw, tree)
-        return raw, digest, tree
+        res = (raw, digest, tree)
+        query_asts[name] = res
+        return res
 
     try:
         if tool_kind == "find_source":
@@ -321,7 +350,9 @@ def _run_native_or_cached(
         out.evidence = []
 
     out.raw_response = {"status": out.status, "value": out.value, "evidence": out.evidence}
-    out.tool_response_bytes = len(json.dumps(out.raw_response, separators=(",", ":")).encode("utf-8"))
+    resp_bytes = len(json.dumps(out.raw_response, separators=(",", ":")).encode("utf-8"))
+    out.tool_response_bytes = resp_bytes
+    out.model_facing_tool_resp_bytes = resp_bytes
     out.local_compute_ms = (time.perf_counter_ns() - t0) / 1e6
     return out
 
@@ -343,6 +374,56 @@ class MockDeterministicAdapter(ModelAdapter):
 
         tool_kind = agent_task["tool_kind"]
         target = agent_task["target"]
+        native_bytes = _native_schema_bytes()
+
+        if arm_ctx.arm == "F_kive_minimal_tiered":
+            if tool_kind == "find_source":
+                body, wire_bytes, payload_bytes, elapsed_ms = arm_ctx.mcp.call_tool(
+                    "kive", {"op": "s", "q": target, "d": agent_task["depth"]}
+                )
+                calls = {"kive": 1}
+            elif tool_kind == "inspect_provenance":
+                body, wire_bytes, payload_bytes, elapsed_ms = arm_ctx.mcp.call_tool(
+                    "kive", {"op": "p", "q": target}
+                )
+                calls = {"kive": 1}
+            else:
+                body, wire_bytes, payload_bytes, elapsed_ms = arm_ctx.mcp.call_tool(
+                    "kive", {"op": "f", "q": target}
+                )
+                calls = {"kive": 1}
+                if body.get("status") == "verified" and "ref" in body:
+                    ev_body, ev_wire, ev_payload, ev_ms = arm_ctx.mcp.call_tool(
+                        "kive", {"op": "e", "q": body["ref"]}
+                    )
+                    wire_bytes += ev_wire
+                    payload_bytes += ev_payload
+                    elapsed_ms += ev_ms
+                    calls["kive"] += 1
+                    body = {
+                        "status": body["status"],
+                        "value": body["value"],
+                        "ref": body["ref"],
+                        "evidence": ev_body.get("evidence", []),
+                    }
+            return AdapterOutcome(
+                status=body.get("status", "unknown"),
+                value=body.get("value"),
+                evidence=body.get("evidence", body.get("excerpts", [])),
+                tool_calls=calls,
+                tool_definition_bytes=arm_ctx.mcp.tools_schema_bytes + native_bytes,
+                model_facing_tool_def_bytes=arm_ctx.mcp.model_facing_schema_bytes + native_bytes,
+                tool_response_bytes=wire_bytes,
+                model_facing_tool_resp_bytes=payload_bytes,
+                source_bytes_read=None,
+                fallback_reads=0,
+                parses=None,
+                reused_facts=None,
+                verification_ms=elapsed_ms,
+                local_compute_ms=elapsed_ms,
+                raw_response=body,
+            )
+
         if tool_kind == "find_source":
             args = {"query": target, "depth": agent_task["depth"]}
         elif tool_kind == "inspect_fact":
@@ -350,21 +431,24 @@ class MockDeterministicAdapter(ModelAdapter):
         else:
             args = {"symbol": target}
 
-        body, wire_bytes, elapsed_ms = arm_ctx.mcp.call_tool(tool_kind, args)
+        body, wire_bytes, payload_bytes, elapsed_ms = arm_ctx.mcp.call_tool(tool_kind, args)
         diag = body.get("diagnostics", {})
-        stats = diag.get("stats", {})
-        io = stats.get("io", {})
+        stats = diag.get("stats") if isinstance(diag, dict) else None
+        has_stats = isinstance(stats, dict)
+        io = stats.get("io", {}) if has_stats else None
         return AdapterOutcome(
             status=body.get("status", "unknown"),
             value=body.get("value"),
             evidence=body.get("evidence", body.get("excerpts", [])),
             tool_calls={tool_kind: 1},
-            tool_definition_bytes=arm_ctx.mcp.tools_schema_bytes + _native_schema_bytes(),
+            tool_definition_bytes=arm_ctx.mcp.tools_schema_bytes + native_bytes,
+            model_facing_tool_def_bytes=arm_ctx.mcp.model_facing_schema_bytes + native_bytes,
             tool_response_bytes=wire_bytes,
-            source_bytes_read=int(io.get("source_bytes", 0)),
+            model_facing_tool_resp_bytes=payload_bytes,
+            source_bytes_read=int(io.get("source_bytes", 0)) if isinstance(io, dict) and io else None,
             fallback_reads=0,
-            parses=int(stats.get("parses", 0)),
-            reused_facts=int(stats.get("reused_facts", 0)),
+            parses=int(stats.get("parses", 0)) if has_stats else None,
+            reused_facts=int(stats.get("reused_facts", 0)) if has_stats else None,
             verification_ms=elapsed_ms,
             local_compute_ms=elapsed_ms,
             raw_response=body,

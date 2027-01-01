@@ -26,7 +26,14 @@ from tasks import TaskSpec, build_tasks
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURES_M1 = REPO_ROOT / "fixtures" / "m1"
-ALL_ARMS = ("A_native", "B_kive_fresh_scoped", "C_kive_persistent_scoped", "D_kive_adaptive_scoped", "E_file_cache")
+ALL_ARMS = (
+    "A_native",
+    "B_kive_fresh_scoped",
+    "C_kive_persistent_scoped",
+    "D_kive_adaptive_scoped",
+    "E_file_cache",
+    "F_kive_minimal_tiered",
+)
 
 
 def _balanced_sum(terms: list[str]) -> str:
@@ -149,6 +156,8 @@ def grade(task: TaskSpec, root: Path, status: str, value: int | None, evidence: 
 def make_mcp_args(arm: str, root: Path, db: Path, budget: int, compact: bool) -> list[str] | None:
     if arm == "A_native" or arm == "E_file_cache":
         return None
+    if arm == "F_kive_minimal_tiered":
+        return ["--root", str(root), "--scoped", "--minimal", "--strategy", "tiered", "--db", str(db), "--max-bytes", str(budget)]
     args = ["--root", str(root), "--scoped", "--max-bytes", str(budget)]
     if compact:
         args.append("--compact")
@@ -246,11 +255,13 @@ def run_single(
             "tool_calls": outcome.tool_calls if outcome else {},
             "tool_call_count": sum(outcome.tool_calls.values()) if outcome else 0,
             "tool_definition_bytes": outcome.tool_definition_bytes if outcome else 0,
+            "model_facing_tool_def_bytes": outcome.model_facing_tool_def_bytes if outcome else 0,
             "tool_response_bytes": outcome.tool_response_bytes if outcome else 0,
-            "source_bytes_read": outcome.source_bytes_read if outcome else 0,
+            "model_facing_tool_resp_bytes": outcome.model_facing_tool_resp_bytes if outcome else 0,
+            "source_bytes_read": outcome.source_bytes_read if outcome else None,
             "fallback_reads": outcome.fallback_reads if outcome else 0,
-            "parses": outcome.parses if outcome else 0,
-            "reused_facts": outcome.reused_facts if outcome else 0,
+            "parses": outcome.parses if outcome else None,
+            "reused_facts": outcome.reused_facts if outcome else None,
             "verification_ms": round(outcome.verification_ms, 3) if (outcome and outcome.verification_ms is not None) else None,
             "end_to_end_ms": round(e2e_ms, 3),
             "local_compute_ms": round(outcome.local_compute_ms, 3) if outcome else round(e2e_ms, 3),

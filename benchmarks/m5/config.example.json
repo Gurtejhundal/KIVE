@@ -1,0 +1,33 @@
+{
+  "experiment_id": "m5-pilot-template",
+  "provider": "mock",
+  "model": "mock-deterministic-v1",
+  "api_key_env": "KIVE_BENCH_API_KEY",
+  "dry_run": true,
+  "seed": 20270101,
+  "trials": 3,
+  "budget_bytes": 16384,
+  "max_budget_usd": 5.0,
+  "max_requests": 500,
+  "max_tokens_per_task": 16000,
+  "context_limit_tokens": 32000,
+  "timeout_sec": 30.0,
+  "max_retries": 2,
+  "arms": [
+    "A_native",
+    "B_file_cache",
+    "C_kive_fresh_compact",
+    "D_kive_minimal_fresh",
+    "E_kive_minimal_tiered",
+    "F_kive_minimal_inline"
+  ],
+  "hypotheses": {
+    "H1_uncached_input_token_reduction_min": 0.40,
+    "H2_inference_cost_reduction_min": 0.25,
+    "H3_repeated_latency_reduction_min": 0.25,
+    "H4_accuracy_non_inferiority_margin": 0.02,
+    "H5_stale_answer_rate_max": 0.01,
+    "H6_inline_vs_progressive_turn_reduction": true
+  },
+  "real_repos_note": "Approved MIT/Apache-2.0 repositories pinned by commit SHA must be supplied locally before any authorized live run."
+}
