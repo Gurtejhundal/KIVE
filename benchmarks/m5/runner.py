@@ -1,0 +1,341 @@
+"""Offline M5 benchmark runner (Arms A–E, deterministic mock adapter only).
+
+Usage (from repo root after `cargo build --workspace --release --locked --offline`):
+    uv run --no-project --python 3.12 --with blake3==1.0.12 python benchmarks/m5/runner.py --out target/m5-offline-demo --trials 3
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import os
+import platform
+import random
+import shutil
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+
+from blake3 import blake3
+
+from adapters import ArmContext, EXE_SUFFIX, KiveMcpSession, MockDeterministicAdapter
+from tasks import TaskSpec, build_tasks
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+FIXTURES_M1 = REPO_ROOT / "fixtures" / "m1"
+ALL_ARMS = ("A_native", "B_kive_fresh_scoped", "C_kive_persistent_scoped", "D_kive_adaptive_scoped", "E_file_cache")
+
+
+def _balanced_sum(terms: list[str]) -> str:
+    if len(terms) == 1:
+        return terms[0]
+    mid = len(terms) // 2
+    return f"({_balanced_sum(terms[:mid])} + {_balanced_sum(terms[mid:])})"
+
+
+def seed_workspace(root: Path, fixture: str) -> None:
+    if fixture == "m1":
+        shutil.copytree(FIXTURES_M1, root)
+        return
+    root.mkdir(parents=True, exist_ok=True)
+    if fixture == "sparse100":
+        for i in range(100):
+            if i % 10 == 0:
+                (root / f"m{i}.py").write_text("V = 1\n", encoding="utf-8")
+            elif i % 10 == 9:
+                base = i - 9
+                (root / f"m{i}.py").write_text(f"from m{base} import V\nV9 = V\n", encoding="utf-8")
+            else:
+                (root / f"m{i}.py").write_text(f"N = {i}\n", encoding="utf-8")
+    elif fixture == "dense10":
+        (root / "m0.py").write_text("V0 = 1\n", encoding="utf-8")
+        for i in range(1, 10):
+            imports = "".join(f"from m{j} import V{j}\n" for j in range(i))
+            expr = " + ".join(f"V{j}" for j in range(i))
+            (root / f"m{i}.py").write_text(f"{imports}V{i} = {expr}\n", encoding="utf-8")
+    elif fixture == "dup_tree":
+        terms = ["A"] * 256
+        (root / "m.py").write_text(f"A = 1\nX = {_balanced_sum(terms)}\n", encoding="utf-8")
+    else:
+        raise ValueError(f"unknown fixture: {fixture}")
+
+
+def apply_edits(root: Path, edits: tuple[tuple[str, str | None], ...]) -> None:
+    for rel, content in edits:
+        p = root / rel
+        if content is None:
+            if p.exists():
+                p.unlink()
+        else:
+            p.write_bytes(content.encode("utf-8"))
+
+
+def verify_evidence(root: Path, evidence: list[dict[str, Any]], expected_rel: tuple[str, ...]) -> tuple[bool, bool]:
+    """Return (evidence_correct, stale_detected) independently of KIVE."""
+    if expected_rel and tuple(e.get("relative_path") for e in evidence) != expected_rel:
+        return False, True
+    if not evidence:
+        return False, False
+    for e in evidence:
+        rel = e.get("relative_path")
+        if not rel or Path(rel).name != rel:
+            return False, True
+        p = root / rel
+        if not p.is_file():
+            return False, True
+        raw = p.read_bytes()
+        dig = blake3(raw).hexdigest()
+        a, b = e.get("start_byte"), e.get("end_byte")
+        if e.get("digest") != dig:
+            return False, True
+        if not isinstance(a, int) or not isinstance(b, int) or raw[a:b].decode("utf-8", errors="replace") != e.get("source"):
+            return False, True
+        if e.get("line") != raw[:a].count(b"\n") + 1 or e.get("end_line") != raw[:b].count(b"\n") + 1:
+            return False, True
+    return True, False
+
+
+def grade(task: TaskSpec, root: Path, status: str, value: int | None, evidence: list[dict[str, Any]], raw_resp: dict[str, Any]) -> dict[str, bool]:
+    task_correct = False
+    evidence_correct = False
+    stale_reuse = False
+    abstained = status == "unknown"
+
+    if task.expected_status == "unknown":
+        task_correct = status == "unknown" and value is None and not evidence
+        evidence_correct = task_correct
+        stale_reuse = value is not None or bool(evidence)
+    elif task.expected_status == "ambiguous":
+        task_correct = status == "ambiguous" and value is None
+        evidence_correct = task_correct
+        stale_reuse = value is not None
+    elif task.expected_status == "provenance":
+        sp = raw_resp.get("symbol_provenance") if isinstance(raw_resp, dict) else None
+        task_correct = (
+            status == "provenance"
+            and isinstance(sp, dict)
+            and sp.get("symbol") == task.expected_symbol_field
+            and "value" not in sp
+        )
+        evidence_correct = task_correct
+        stale_reuse = isinstance(sp, dict) and "value" in sp
+    elif task.expected_status == "source":
+        ev_ok, ev_stale = verify_evidence(root, evidence, task.expected_evidence_rel)
+        task_correct = status == "source" and ev_ok
+        evidence_correct = ev_ok
+        stale_reuse = ev_stale
+    elif task.expected_status == "verified":
+        val_ok = status == "verified" and value == task.expected_value
+        ev_ok, ev_stale = verify_evidence(root, evidence, task.expected_evidence_rel)
+        if task.expected_line_0 is not None and evidence:
+            ev_ok = ev_ok and evidence[0].get("line") == task.expected_line_0
+            if evidence[0].get("line") != task.expected_line_0:
+                ev_stale = True
+        task_correct = val_ok and ev_ok
+        evidence_correct = ev_ok
+        stale_reuse = (status == "verified" and not val_ok) or ev_stale
+
+    return {
+        "task_correct": task_correct,
+        "evidence_correct": evidence_correct,
+        "stale_reuse": stale_reuse,
+        "abstained": abstained,
+    }
+
+
+def make_mcp_args(arm: str, root: Path, db: Path, budget: int, compact: bool) -> list[str] | None:
+    if arm == "A_native" or arm == "E_file_cache":
+        return None
+    args = ["--root", str(root), "--scoped", "--max-bytes", str(budget)]
+    if compact:
+        args.append("--compact")
+    if arm == "B_kive_fresh_scoped":
+        args += ["--strategy", "fresh"]
+    elif arm == "C_kive_persistent_scoped":
+        args += ["--strategy", "persistent", "--db", str(db)]
+    elif arm == "D_kive_adaptive_scoped":
+        args += ["--strategy", "auto", "--db", str(db)]
+    else:
+        raise ValueError(f"unknown arm: {arm}")
+    return args
+
+
+def run_single(
+    adapter: MockDeterministicAdapter,
+    binary: Path,
+    task: TaskSpec,
+    arm: str,
+    trial: int,
+    arm_order: int,
+    budget: int,
+    timeout_sec: float,
+    compact: bool,
+) -> dict[str, Any]:
+    with tempfile.TemporaryDirectory(dir=REPO_ROOT / "target") as tmp:
+        tmp_path = Path(tmp)
+        root = tmp_path / "src"
+        seed_workspace(root, task.fixture)
+        db = tmp_path / "cache.sqlite"
+        mcp_args = make_mcp_args(arm, root, db, budget, compact)
+        file_cache: dict[str, Any] | None = {} if arm == "E_file_cache" else None
+        mcp = KiveMcpSession(binary, mcp_args, timeout_sec) if mcp_args is not None else None
+        error_msg = None
+        timed_out = False
+        t_start = time.perf_counter_ns()
+        try:
+            ctx = ArmContext(arm=arm, root=root, mcp=mcp, file_cache=file_cache)
+            if task.pre_query:
+                seed_task = {
+                    "task_id": f"{task.task_id}_seed",
+                    "category": "seed",
+                    "session_phase": "cold",
+                    "prompt": "Seed",
+                    "tool_kind": task.tool_kind if task.tool_kind != "inspect_provenance" else "inspect_fact",
+                    "target": task.target if task.tool_kind != "inspect_provenance" else "session.TTL_SECONDS",
+                    "depth": task.depth,
+                }
+                adapter.run_task(seed_task, ctx)
+            if task.edits:
+                apply_edits(root, task.edits)
+            if task.restart_before and mcp is not None:
+                mcp.close()
+                mcp = KiveMcpSession(binary, mcp_args, timeout_sec)
+                ctx.mcp = mcp
+            t_task = time.perf_counter_ns()
+            outcome = adapter.run_task(task.to_agent_view(), ctx)
+            e2e_ms = (time.perf_counter_ns() - t_task) / 1e6
+            grades = grade(task, root, outcome.status, outcome.value, outcome.evidence, outcome.raw_response)
+        except Exception as exc:
+            error_msg = str(exc)
+            timed_out = "timeout" in error_msg.lower()
+            e2e_ms = (time.perf_counter_ns() - t_start) / 1e6
+            outcome = None
+            grades = {
+                "task_correct": False,
+                "evidence_correct": False,
+                "stale_reuse": False,
+                "abstained": False,
+            }
+        finally:
+            if mcp is not None:
+                try:
+                    mcp.close()
+                except Exception:
+                    pass
+
+        return {
+            "trial": trial,
+            "arm_order": arm_order,
+            "arm": arm,
+            "task_id": task.task_id,
+            "category": task.category,
+            "session_phase": task.session_phase,
+            "fixture": task.fixture,
+            "supported": task.supported,
+            "expected_status": task.expected_status,
+            "actual_status": outcome.status if outcome else "error",
+            "task_correct": grades["task_correct"],
+            "evidence_correct": grades["evidence_correct"],
+            "stale_reuse": grades["stale_reuse"],
+            "abstained": grades["abstained"],
+            "timed_out": timed_out,
+            "error": error_msg,
+            "tool_calls": outcome.tool_calls if outcome else {},
+            "tool_call_count": sum(outcome.tool_calls.values()) if outcome else 0,
+            "tool_definition_bytes": outcome.tool_definition_bytes if outcome else 0,
+            "tool_response_bytes": outcome.tool_response_bytes if outcome else 0,
+            "source_bytes_read": outcome.source_bytes_read if outcome else 0,
+            "fallback_reads": outcome.fallback_reads if outcome else 0,
+            "parses": outcome.parses if outcome else 0,
+            "reused_facts": outcome.reused_facts if outcome else 0,
+            "verification_ms": round(outcome.verification_ms, 3) if (outcome and outcome.verification_ms is not None) else None,
+            "end_to_end_ms": round(e2e_ms, 3),
+            "local_compute_ms": round(outcome.local_compute_ms, 3) if outcome else round(e2e_ms, 3),
+            # Strictly null until real provider API usage is collected:
+            "input_tokens": None,
+            "cached_input_tokens": None,
+            "uncached_input_tokens": None,
+            "output_tokens": None,
+            "inference_cost_usd": None,
+            "token_measurement_status": "unavailable_mock_adapter",
+        }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run offline M5 benchmark infrastructure (mock adapter).")
+    parser.add_argument("--bin-dir", type=Path, default=REPO_ROOT / "target" / "release")
+    parser.add_argument("--profile", default="release", choices=["release", "debug"])
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--trials", type=int, default=3)
+    parser.add_argument("--seed", type=int, default=20270101)
+    parser.add_argument("--budget-bytes", type=int, default=16384)
+    parser.add_argument("--timeout-sec", type=float, default=30.0)
+    parser.add_argument("--compact", action="store_true")
+    parser.add_argument("--arms", nargs="+", default=list(ALL_ARMS), choices=list(ALL_ARMS))
+    args = parser.parse_args()
+
+    binary = args.bin_dir.resolve() / f"kive-mcp{EXE_SUFFIX}"
+    if not binary.is_file():
+        raise SystemExit(f"Missing binary: {binary}")
+
+    tasks = build_tasks()
+    rng = random.Random(args.seed)
+    adapter = MockDeterministicAdapter()
+    args.out.mkdir(parents=True, exist_ok=True)
+
+    meta = {
+        "mode": "offline_mock_adapter_only",
+        "disclaimer": "Infrastructure validation only. Does NOT measure real AI tokens, costs, or LLM behavior.",
+        "seed": args.seed,
+        "trials": args.trials,
+        "task_count": len(tasks),
+        "arms": args.arms,
+        "compact": args.compact,
+        "budget_bytes": args.budget_bytes,
+        "binary_profile": args.profile,
+        "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest().upper(),
+        "platform": platform.platform(),
+        "cpus": os.cpu_count(),
+    }
+    (args.out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+
+    rows = []
+    for trial in range(args.trials):
+        for task in tasks:
+            order = list(args.arms)
+            rng.shuffle(order)
+            for idx, arm in enumerate(order):
+                rows.append(
+                    run_single(
+                        adapter=adapter,
+                        binary=binary,
+                        task=task,
+                        arm=arm,
+                        trial=trial,
+                        arm_order=idx,
+                        budget=args.budget_bytes,
+                        timeout_sec=args.timeout_sec,
+                        compact=args.compact,
+                    )
+                )
+
+    jsonl_path = args.out / "raw.jsonl"
+    with jsonl_path.open("w", encoding="utf-8") as f:
+        for row in rows:
+            f.write(json.dumps(row) + "\n")
+
+    csv_fields = [k for k in rows[0].keys() if k != "tool_calls"]
+    with (args.out / "raw.csv").open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=csv_fields)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({k: row[k] for k in csv_fields})
+
+    print(f"Wrote {len(rows)} rows ({len(tasks)} tasks x {args.trials} trials x {len(args.arms)} arms) to {args.out}")
+
+
+if __name__ == "__main__":
+    main()
