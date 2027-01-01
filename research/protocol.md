@@ -28,3 +28,11 @@ Start with reproducible offline edits, then use held-out repository histories. I
 - [Context costs under prefix caching](https://arxiv.org/abs/2611.22238) for cost accounting.
 
 Verify publication status and read full methods before citing results. Credit reused software separately from the research contribution. This plan reports no measured savings or claim of publishability.
+
+## M4 offline protocol
+
+Keep the three [M4 engine configurations](../docs/benchmarks/m4-results.md) separate from the agent arms above. Rotate configuration order, exclude labeled warm-ups and seeding from mixed-edit totals, preserve raw rows and record abstentions and setup costs separately. Verify returned spans, bytes, digests and expected values before comparing times. Record directory, metadata and CPU costs alongside logical reads. Client process timings and live stdio round trips answer different questions. No physical disk or token inference follows from those counts.
+
+## M4.1 paired comparisons
+
+For each immutable-between-calls step, randomize arm order within a fixed scope, isolate databases and check independent fixture expectations plus full result parity. Preserve raw rows, warm-up labels, seed, order, failures and transition costs. Compute the per-step minimum of the two measured fixed arms only after recording auto. Report slower choices, actual wall regret, cumulative time, median gaps by held-out group, tails, switching, setup and abstentions. The oracle cannot account for a different cache history and benefits from timing noise. [M4.1 results](../docs/benchmarks/m4.1-results.md) document those limits. Keep agent evaluation separate.

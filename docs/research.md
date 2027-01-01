@@ -25,3 +25,15 @@ Incomplete dependency graphs, false verification, model variance, caching differ
 ## Reporting rules
 
 Compare identical task sequences with fresh search, fresh fact extraction, file-level invalidation and selective revalidation. Keep the fact renderer identical in the last three runs. Measure time across repeated tasks including verification, and include indexing and retries in total costs. Use actual provider usage to separate cached and uncached tokens. Stale reuse is the fraction of answered post-edit tasks that use outdated information. Report abstentions separately. See the [synthetic Rust replay](benchmarks/migration.md). Real agent trials remain pending.
+
+## M4 application measurements
+
+The [release report](benchmarks/m4-results.md) compares fresh full observation, persistent full observation and scoped persistence under equivalent supported fact queries. It records deterministic edits, repeated trials, failures, independent evidence checks and limitations. The [consistency model](m4-consistency-model.md) documents where these policies differ. Agent token, task cost and model latency remain unmeasured.
+
+## Adaptive selection
+
+Can a selector reduce cumulative verification costs across heterogeneous repositories at equivalent scope? Separate fixed-path changes from policy changes. Present the held-out failures alongside aggregate results. See [cost model](m4.1-cost-model.md) and [paired data](benchmarks/m4.1-results.md).
+
+## M5 agent evaluation design
+
+The proposed real-agent protocol is documented in [m5-plan.md](m5-plan.md). It isolates retrieval, persistence, scope and adaptive selection against native baselines with independent evidence grading and explicit authorization gates before any paid API calls.
