@@ -7,7 +7,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 use std::time::Duration;
 
 pub const VERSION: &str = "python-flat-v2/ts-0.27.3/python-0.25.0/i64-v1";
@@ -114,6 +113,7 @@ fn validate_regular(path: &Path) -> Result<Option<FileId>, String> {
 
 #[cfg(windows)]
 fn process_sid() -> Result<&'static [u8], String> {
+    use std::sync::OnceLock;
     static SID: OnceLock<Vec<u8>> = OnceLock::new();
     if let Some(sid) = SID.get() {
         return Ok(sid.as_slice());
