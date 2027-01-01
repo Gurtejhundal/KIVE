@@ -11,3 +11,13 @@ __pycache__/
 .idea/
 .vscode/
 .DS_Store
+.venv/
+*.db3
+*.db3-*
+*.pfx
+*.p12
+*.kdbx
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+/benchmarks/.work/
