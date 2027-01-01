@@ -6,14 +6,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::Node;
 
 const MAX_DEPTH: usize = 48;
-const MAX_VISITS: usize = 4096;
+pub(crate) const MAX_VISITS: usize = 4096;
 
 // A bounded postorder program is independent of Tree-sitter's node lifetimes.
 // Store source references separately from the operations that use their values.
 #[derive(Serialize, Deserialize)]
 pub struct Expression {
     program: Vec<Op>,
-    names: Vec<(String, usize)>,
+    pub(crate) names: Vec<(String, usize)>,
     visits: usize,
     depth: usize,
 }
@@ -156,6 +156,7 @@ impl Verifier<'_> {
         before: usize,
         depth: usize,
     ) -> Result<i64, String> {
+        self.stats.io.binding_visits += 1;
         self.visit(depth, 1)?;
         let key = format!("{module}.{name}");
         let symbols = self
@@ -181,7 +182,9 @@ impl Verifier<'_> {
         let (role, program): (&str, &[Op]) = match &binding.kind {
             Kind::Import(other, target) => {
                 inputs.push(self.binding(other, target, usize::MAX, depth + 1)?);
-                edges.push(format!("{other}.{target}"));
+                if self.cache.is_some() {
+                    edges.push(format!("{other}.{target}"));
+                }
                 ("import", &[Op::Input])
             }
             Kind::Assignment(expr) => {
@@ -194,7 +197,9 @@ impl Verifier<'_> {
                         binding.start,
                         depth + relative_depth + 1,
                     )?);
-                    edges.push(format!("{module}.{input}"));
+                    if self.cache.is_some() {
+                        edges.push(format!("{module}.{input}"));
+                    }
                 }
                 ("assignment", &expr.program)
             }
@@ -203,14 +208,24 @@ impl Verifier<'_> {
 
         // Every input binding has just been resolved from the observed files.
         // Equal ordered inputs allow arithmetic reuse even if their paths changed.
-        let signature = blake3::hash(&serde_json::to_vec(&(role, program, &inputs)).unwrap())
-            .to_hex()
-            .to_string();
+        let signature = if self.cache.is_some() {
+            blake3::hash(&serde_json::to_vec(&(role, program, &inputs)).unwrap())
+                .to_hex()
+                .to_string()
+        } else {
+            String::new()
+        };
         let prior = match self.cache {
-            Some(store) => store.candidate(&key)?,
+            Some(store) => {
+                let memo = store.candidate(&key)?;
+                self.stats.io.lookup(memo.is_some());
+                memo
+            }
             None => None,
         };
-        let value = if let Some(old) = prior.filter(|m| m.signature == signature) {
+        let matched = prior.filter(|(m, _)| m.signature == signature);
+        let needs_publish = !matches!(matched, Some((_, false)));
+        let value = if let Some((old, _)) = matched {
             self.stats.reused_facts += 1;
             old.value
         } else {
@@ -219,12 +234,14 @@ impl Verifier<'_> {
         };
         self.evidence
             .push(symbols.excerpt(module, name, binding, role)?);
+        self.stats.io.revalidated += 1;
         self.visiting.remove(&key);
         self.facts.insert(
             key,
             Fact {
                 memo: Memo { signature, value },
                 edges,
+                needs_publish,
                 module: module.into(),
             },
         );

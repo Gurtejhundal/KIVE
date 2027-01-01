@@ -1,0 +1,710 @@
+use kive_core::{provenance_with_limit, ProvenanceResponse, Request, Response};
+use rmcp::{
+    handler::server::common::reject_cursor,
+    handler::server::tool::schema_for_input,
+    model::{
+        CallToolRequestMethod, CallToolRequestParams, CallToolResponse, CallToolResult,
+        Implementation, JsonObject, ListToolsResult, PaginatedRequestParams, ServerCapabilities,
+        ServerConfig, Tool, ToolAnnotations,
+    },
+    service::RequestContext,
+    ErrorData as McpError, RoleServer, ServerHandler,
+};
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::Arc;
+use tokio::sync::Semaphore;
+
+pub const TOOL_FIND_SOURCE: &str = "find_source";
+pub const TOOL_INSPECT_FACT: &str = "inspect_fact";
+pub const TOOL_INSPECT_PROVENANCE: &str = "inspect_provenance";
+const MAX_CONCURRENT_QUERIES: usize = 8;
+
+#[derive(Debug)]
+pub struct KiveServerOptions {
+    pub root: PathBuf,
+    pub session: kive_core::Session,
+    pub max_bytes: usize,
+    pub large_workspace: bool,
+    pub metrics: bool,
+    pub compact: bool,
+}
+
+#[derive(Clone)]
+pub struct KiveMcpServer {
+    options: Arc<KiveServerOptions>,
+    tools: Arc<Vec<Tool>>,
+    permits: Arc<Semaphore>,
+    writer: Arc<Semaphore>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct FindSourceParams {
+    /// ASCII identifier or qualified module.NAME symbol (max 256 bytes).
+    query: String,
+    /// Direct-call hint traversal depth (0 to 8). Defaults to 0.
+    #[serde(default)]
+    #[schemars(range(min = 0, max = 8))]
+    depth: u8,
+    /// Optional UTF-8 byte budget for the serialized JSON payload (content[0].text / structuredContent), not the full JSON-RPC envelope.
+    #[serde(default)]
+    #[schemars(range(min = 1))]
+    max_bytes: Option<usize>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct InspectFactParams {
+    /// Qualified ASCII symbol in module.NAME form (max 256 bytes).
+    symbol: String,
+    /// Optional UTF-8 byte budget for the serialized JSON payload (content[0].text / structuredContent), not the full JSON-RPC envelope.
+    #[serde(default)]
+    #[schemars(range(min = 1))]
+    max_bytes: Option<usize>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct InspectProvenanceParams {
+    /// Optional qualified ASCII symbol in module.NAME form to inspect candidate state and edges.
+    #[serde(default)]
+    symbol: Option<String>,
+    /// Optional UTF-8 byte budget for the serialized JSON payload (content[0].text / structuredContent), not the full JSON-RPC envelope.
+    #[serde(default)]
+    #[schemars(range(min = 1))]
+    max_bytes: Option<usize>,
+}
+
+impl KiveMcpServer {
+    pub fn new(options: KiveServerOptions) -> Self {
+        let tools = vec![
+            build_find_source_tool(options.compact, options.metrics),
+            build_inspect_fact_tool(options.compact, options.metrics),
+            build_inspect_provenance_tool(options.compact),
+        ];
+        Self {
+            options: Arc::new(options),
+            tools: Arc::new(tools),
+            writer: Arc::new(Semaphore::new(1)),
+            permits: Arc::new(Semaphore::new(MAX_CONCURRENT_QUERIES)),
+        }
+    }
+
+    async fn acquire_permit(&self) -> Result<tokio::sync::OwnedSemaphorePermit, McpError> {
+        Arc::clone(&self.permits)
+            .acquire_owned()
+            .await
+            .map_err(|_| McpError::internal_error("server shutting down", None))
+    }
+
+    // IMMEDIATE transactions already serialize writers. Acquire the single
+    // writer permit only when the planned strategy will actually touch SQLite.
+    async fn writer_permit(
+        &self,
+        selected: kive_core::Strategy,
+    ) -> Result<Option<tokio::sync::OwnedSemaphorePermit>, McpError> {
+        if selected != kive_core::Strategy::Persistent || self.options.session.db().is_none() {
+            return Ok(None);
+        }
+        Arc::clone(&self.writer)
+            .acquire_owned()
+            .await
+            .map(Some)
+            .map_err(|_| McpError::internal_error("server shutting down", None))
+    }
+
+    fn resolve_budget(&self, requested: Option<usize>) -> Result<usize, McpError> {
+        let budget = requested.unwrap_or(self.options.max_bytes);
+        if budget == 0 {
+            return Err(McpError::invalid_params(
+                "max_bytes must be at least 1",
+                None,
+            ));
+        }
+        if budget > self.options.max_bytes {
+            return Err(McpError::invalid_params(
+                format!(
+                    "requested max_bytes ({budget}) exceeds server limit ({})",
+                    self.options.max_bytes
+                ),
+                None,
+            ));
+        }
+        Ok(budget)
+    }
+
+    fn build_query_diagnostics(
+        &self,
+        meta: &kive_core::QueryMeta,
+        stats: &kive_core::Stats,
+        budget: usize,
+    ) -> Value {
+        if self.options.compact && !self.options.metrics {
+            return json!({
+                "mode": meta.mode,
+                "verifier_version": meta.verifier_version,
+                "branch": meta.branch,
+                "max_bytes": budget,
+                "payload_bytes": 0,
+            });
+        }
+        json!({
+            "mode": meta.mode,
+            "verifier_version": meta.verifier_version,
+            "branch": meta.branch,
+            "max_bytes": budget,
+            "payload_bytes": 0,
+            "stats": stats,
+        })
+    }
+
+    async fn run_find_source(
+        &self,
+        arguments: Option<JsonObject>,
+    ) -> Result<CallToolResponse, McpError> {
+        let params: FindSourceParams = parse_params(arguments, true)?;
+        let budget = self.resolve_budget(params.max_bytes)?;
+        let plan = self.options.session.plan(&Request::FindSource {
+            query: &params.query,
+            depth: params.depth,
+        });
+        let writer = self.writer_permit(plan.selected()).await?;
+        let permit = self.acquire_permit().await?;
+        let options = Arc::clone(&self.options);
+        let (response, stats, meta) = tokio::task::spawn_blocking(move || {
+            let _permits = (permit, writer);
+            let req = Request::FindSource {
+                query: &params.query,
+                depth: params.depth,
+            };
+            options.session.execute_plan(req, plan)
+        })
+        .await
+        .map_err(|_| McpError::internal_error("query worker failed", None))?;
+
+        let is_success = matches!(response, Response::Source { .. });
+        let mut body = serde_json::to_value(&response)
+            .map_err(|_| McpError::internal_error("response serialization failed", None))?;
+        let diagnostics = self.build_query_diagnostics(&meta, &stats, budget);
+        body.as_object_mut()
+            .expect("response serializes as JSON object")
+            .insert("diagnostics".into(), diagnostics);
+        Ok(finish_with_budget(body, is_success, budget))
+    }
+
+    async fn run_inspect_fact(
+        &self,
+        arguments: Option<JsonObject>,
+    ) -> Result<CallToolResponse, McpError> {
+        let params: InspectFactParams = parse_params(arguments, true)?;
+        let budget = self.resolve_budget(params.max_bytes)?;
+        let plan = self.options.session.plan(&Request::InspectFact {
+            symbol: &params.symbol,
+        });
+        let writer = self.writer_permit(plan.selected()).await?;
+        let permit = self.acquire_permit().await?;
+        let options = Arc::clone(&self.options);
+        let (response, stats, meta) = tokio::task::spawn_blocking(move || {
+            let _permits = (permit, writer);
+            let req = Request::InspectFact {
+                symbol: &params.symbol,
+            };
+            options.session.execute_plan(req, plan)
+        })
+        .await
+        .map_err(|_| McpError::internal_error("query worker failed", None))?;
+
+        let is_success = matches!(response, Response::Verified { .. });
+        let mut body = serde_json::to_value(&response)
+            .map_err(|_| McpError::internal_error("response serialization failed", None))?;
+        let diagnostics = self.build_query_diagnostics(&meta, &stats, budget);
+        body.as_object_mut()
+            .expect("response serializes as JSON object")
+            .insert("diagnostics".into(), diagnostics);
+        Ok(finish_with_budget(body, is_success, budget))
+    }
+
+    async fn run_inspect_provenance(
+        &self,
+        arguments: Option<JsonObject>,
+    ) -> Result<CallToolResponse, McpError> {
+        let params: InspectProvenanceParams = parse_params(arguments, false)?;
+        let budget = self.resolve_budget(params.max_bytes)?;
+        let permit = self.acquire_permit().await?;
+        let options = Arc::clone(&self.options);
+        let response = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            provenance_with_limit(
+                &options.root,
+                options.session.db(),
+                params.symbol.as_deref(),
+                options.large_workspace,
+            )
+        })
+        .await
+        .map_err(|_| McpError::internal_error("provenance worker failed", None))?;
+
+        let is_success = matches!(response, ProvenanceResponse::Provenance(..));
+        let mut body = serde_json::to_value(&response)
+            .map_err(|_| McpError::internal_error("response serialization failed", None))?;
+        if let Some(obj) = body.as_object_mut() {
+            let files_read = obj.remove("files_read");
+            let mut diag = json!({
+                "max_bytes": budget,
+                "payload_bytes": 0,
+            });
+            if let Some(count) = files_read {
+                diag.as_object_mut()
+                    .expect("diagnostics object")
+                    .insert("files_read".into(), count);
+            }
+            obj.insert("diagnostics".into(), diag);
+        }
+        Ok(finish_with_budget(body, is_success, budget))
+    }
+}
+
+impl ServerHandler for KiveMcpServer {
+    fn get_info(&self) -> ServerConfig {
+        let mode = match self.options.session.requested() {
+            kive_core::Strategy::Auto => "auto (optional SQLite)",
+            kive_core::Strategy::Persistent => "persistent",
+            kive_core::Strategy::Fresh => "fresh",
+        };
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(
+                Implementation::new("kive-mcp", env!("CARGO_PKG_VERSION"))
+                    .with_title("KIVE MCP Server"),
+            )
+            .with_instructions(format!(
+                "Read-only KIVE interface ({mode} mode, max_bytes={}). Target Python source is never executed. \
+                 Workspace selection is operator-controlled. Verified facts cover flat UTF-8 Python static integer \
+                 expressions only; unsupported, missing, cyclic, ambiguous or unprovable queries return status=unknown \
+                 without a value. Inspect provenance returns cache/edge diagnostics without exposing cached values.",
+                self.options.max_bytes
+            ))
+    }
+
+    async fn list_tools(
+        &self,
+        request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListToolsResult, McpError> {
+        reject_cursor(request.as_ref())?;
+        Ok(ListToolsResult::with_all_items(self.tools.as_ref().clone()))
+    }
+
+    fn get_tool(&self, name: &str) -> Option<Tool> {
+        self.tools.iter().find(|t| t.name == name).cloned()
+    }
+
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, McpError> {
+        if self.options.root.canonicalize().ok().as_ref() != Some(&self.options.root) {
+            return Err(McpError::internal_error("workspace root changed", None));
+        }
+        let call = async {
+            match request.name.as_ref() {
+                TOOL_FIND_SOURCE => self.run_find_source(request.arguments).await,
+                TOOL_INSPECT_FACT => self.run_inspect_fact(request.arguments).await,
+                TOOL_INSPECT_PROVENANCE => self.run_inspect_provenance(request.arguments).await,
+                _ => Err(McpError::new(
+                    McpError::method_not_found::<CallToolRequestMethod>().code,
+                    "unknown tool",
+                    None,
+                )),
+            }
+        };
+        tokio::select! {
+            biased;
+            _ = _context.ct.cancelled() => Err(McpError::internal_error("request cancelled",None)),
+            result = call => result,
+        }
+    }
+}
+
+fn parse_params<T>(arguments: Option<JsonObject>, required: bool) -> Result<T, McpError>
+where
+    T: serde::de::DeserializeOwned,
+{
+    let object = match arguments {
+        Some(obj) => Value::Object(obj),
+        None if required => {
+            return Err(McpError::invalid_params("missing tool arguments", None));
+        }
+        None => Value::Object(JsonObject::new()),
+    };
+    serde_json::from_value(object)
+        .map_err(|_| McpError::invalid_params("invalid tool arguments", None))
+}
+
+fn serialized_len(value: &Value) -> usize {
+    serde_json::to_vec(value)
+        .expect("serializable JSON value")
+        .len()
+}
+
+fn update_payload_bytes(body: &mut Value) -> usize {
+    let mut estimate = serialized_len(body);
+    for _ in 0..5 {
+        if let Some(diag) = body.get_mut("diagnostics").and_then(Value::as_object_mut) {
+            diag.insert("payload_bytes".into(), json!(estimate));
+        } else {
+            return estimate;
+        }
+        let actual = serialized_len(body);
+        if actual == estimate {
+            return actual;
+        }
+        estimate = actual;
+    }
+    serialized_len(body)
+}
+
+fn finish_with_budget(mut body: Value, is_success: bool, budget: usize) -> CallToolResponse {
+    let actual = update_payload_bytes(&mut body);
+    if actual <= budget {
+        let result = if is_success {
+            CallToolResult::structured(body)
+        } else {
+            CallToolResult::structured_error(body)
+        };
+        return result.into();
+    }
+
+    let reason = format!("insufficient budget: need {actual} bytes");
+    let mut error_with_diag = json!({
+        "status": "unknown",
+        "reason": reason,
+        "diagnostics": {
+            "max_bytes": budget,
+            "payload_bytes": 0,
+        },
+    });
+    if update_payload_bytes(&mut error_with_diag) <= budget {
+        return CallToolResult::structured_error(error_with_diag).into();
+    }
+
+    let minimal = json!({
+        "status": "unknown",
+        "reason": format!("insufficient budget: need {actual} bytes"),
+    });
+    if serialized_len(&minimal) <= budget {
+        return CallToolResult::structured_error(minimal).into();
+    }
+
+    CallToolResult::structured_error(json!({
+        "status": "unknown",
+        "reason": format!("insufficient budget: error response exceeds {budget} bytes (need {actual} bytes)"),
+    }))
+    .into()
+}
+
+fn read_only_annotations(title: &str) -> ToolAnnotations {
+    ToolAnnotations::with_title(title)
+        .read_only(true)
+        .destructive(false)
+        .idempotent(true)
+        .open_world(false)
+}
+
+fn raw_object_schema(value: Value) -> Arc<JsonObject> {
+    let map = value
+        .as_object()
+        .expect("output schema must be a JSON object")
+        .clone();
+    Arc::new(map)
+}
+
+fn excerpt_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": [
+            "symbol", "role", "relative_path", "line", "end_line",
+            "start_byte", "end_byte", "digest", "source"
+        ],
+        "properties": {
+            "symbol": { "type": "string" },
+            "role": { "type": "string" },
+            "relative_path": { "type": "string" },
+            "line": { "type": "integer", "minimum": 1 },
+            "end_line": { "type": "integer", "minimum": 1 },
+            "start_byte": { "type": "integer", "minimum": 0 },
+            "end_byte": { "type": "integer", "minimum": 0 },
+            "digest": { "type": "string" },
+            "source": { "type": "string" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn diagnostics_schema(include_stats: bool) -> Value {
+    let mut props = json!({
+        "mode": { "type": "string", "enum": ["fresh", "persistent"] },
+        "verifier_version": { "type": "string" },
+        "branch": { "type": ["string", "null"] },
+        "max_bytes": { "type": "integer", "minimum": 1 },
+        "payload_bytes": { "type": "integer", "minimum": 0 },
+        "files_read": { "type": "integer", "minimum": 0 }
+    });
+    if include_stats {
+        props.as_object_mut().expect("object").insert(
+            "stats".into(),
+            json!({
+                "type": "object",
+                "required": [
+                    "files_read", "parses", "reused_facts", "evaluated_facts",
+                    "arithmetic", "retries", "changed_modules"
+                ],
+                "properties": {
+                    "files_read": { "type": "integer", "minimum": 0 },
+                    "parses": { "type": "integer", "minimum": 0 },
+                    "reused_facts": { "type": "integer", "minimum": 0 },
+                    "evaluated_facts": { "type": "integer", "minimum": 0 },
+                    "arithmetic": { "type": "integer", "minimum": 0 },
+                    "execution": {
+                        "type": "object",
+                        "required": [
+                            "requested", "selected", "scope", "reason", "fallback",
+                            "observations", "selection_ns", "update_ns",
+                            "estimated_variable_ns", "engine_ns"
+                        ],
+                        "properties": {
+                            "requested": { "enum": ["auto", "persistent", "fresh"] },
+                            "selected": { "enum": ["persistent", "fresh"] },
+                            "scope": { "enum": ["full", "scoped"] },
+                            "reason": { "type": "string" },
+                            "fallback": { "type": ["string", "null"] },
+                            "observations": { "type": "integer", "minimum": 0 },
+                            "selection_ns": { "type": "integer", "minimum": 0 },
+                            "update_ns": { "type": "integer", "minimum": 0 },
+                            "estimated_variable_ns": { "type": ["integer", "null"], "minimum": 0 },
+                            "engine_ns": { "type": "integer", "minimum": 0 }
+                        },
+                        "additionalProperties": false
+                    },
+                    "io": {
+                        "type": "object",
+                        "required": [
+                            "scoped", "opens", "source_bytes", "control_reads", "control_bytes",
+                            "metadata", "scans", "entries", "hashes", "hashed_bytes",
+                            "validation_reads", "validation_bytes", "lookups", "hits", "misses",
+                            "sql_selects", "sql_row_changes", "invalidated", "revalidated",
+                            "binding_visits", "discovery_visits"
+                        ],
+                        "properties": {
+                            "scoped": { "type": "boolean" },
+                            "opens": { "type": "integer", "minimum": 0 },
+                            "source_bytes": { "type": "integer", "minimum": 0 },
+                            "control_reads": { "type": "integer", "minimum": 0 },
+                            "control_bytes": { "type": "integer", "minimum": 0 },
+                            "metadata": { "type": "integer", "minimum": 0 },
+                            "scans": { "type": "integer", "minimum": 0 },
+                            "entries": { "type": "integer", "minimum": 0 },
+                            "hashes": { "type": "integer", "minimum": 0 },
+                            "hashed_bytes": { "type": "integer", "minimum": 0 },
+                            "validation_reads": { "type": "integer", "minimum": 0 },
+                            "validation_bytes": { "type": "integer", "minimum": 0 },
+                            "lookups": { "type": "integer", "minimum": 0 },
+                            "hits": { "type": "integer", "minimum": 0 },
+                            "misses": { "type": "integer", "minimum": 0 },
+                            "sql_selects": { "type": "integer", "minimum": 0 },
+                            "sql_row_changes": { "type": "integer", "minimum": 0 },
+                            "invalidated": { "type": "integer", "minimum": 0 },
+                            "revalidated": { "type": "integer", "minimum": 0 },
+                            "binding_visits": { "type": "integer", "minimum": 0 },
+                            "discovery_visits": { "type": "integer", "minimum": 0 }
+                        },
+                        "additionalProperties": false
+                    },
+                    "retries": { "type": "integer", "minimum": 0 },
+                    "changed_modules": { "type": "array", "items": { "type": "string" } }
+                },
+                "additionalProperties": false
+            }),
+        );
+    }
+    json!({
+        "type": "object",
+        "required": ["max_bytes", "payload_bytes"],
+        "properties": props,
+        "additionalProperties": false
+    })
+}
+
+fn unknown_branch_schema(include_stats: bool) -> Value {
+    json!({
+        "type": "object",
+        "required": ["status", "reason"],
+        "properties": {
+            "status": { "const": "unknown" },
+            "reason": { "type": "string" },
+            "diagnostics": diagnostics_schema(include_stats)
+        },
+        "additionalProperties": false
+    })
+}
+
+fn build_find_source_tool(compact: bool, metrics: bool) -> Tool {
+    let include_stats = !compact || metrics;
+    let output_schema = json!({
+        "type": "object",
+        "required": ["status"],
+        "oneOf": [
+            {
+                "type": "object",
+                "required": ["status", "excerpts", "omitted", "diagnostics"],
+                "properties": {
+                    "status": { "const": "source" },
+                    "excerpts": { "type": "array", "items": excerpt_schema() },
+                    "omitted": { "type": "array", "items": { "type": "string" } },
+                    "diagnostics": diagnostics_schema(include_stats)
+                },
+                "additionalProperties": false
+            },
+            {
+                "type": "object",
+                "required": ["status", "candidates", "diagnostics"],
+                "properties": {
+                    "status": { "const": "ambiguous" },
+                    "candidates": { "type": "array", "items": { "type": "string" } },
+                    "diagnostics": diagnostics_schema(include_stats)
+                },
+                "additionalProperties": false
+            },
+            unknown_branch_schema(include_stats)
+        ]
+    });
+    let desc = if compact {
+        "Read-only exact Python source excerpts and call hints within max_bytes. Never executes target code."
+    } else {
+        "Retrieve exact Python declaration excerpts and optional direct-call hints within a byte budget. Read-only with respect to target source; updates the private SQLite cache only when configured without --fresh. Never executes target code."
+    };
+    Tool::new(
+        TOOL_FIND_SOURCE,
+        desc,
+        schema_for_input::<FindSourceParams>().expect("valid find_source input schema"),
+    )
+    .with_title("Find Python Source")
+    .with_raw_output_schema(raw_object_schema(output_schema))
+    .with_annotations(read_only_annotations("Find Python Source"))
+}
+
+fn build_inspect_fact_tool(compact: bool, metrics: bool) -> Tool {
+    let include_stats = !compact || metrics;
+    let output_schema = json!({
+        "type": "object",
+        "required": ["status"],
+        "oneOf": [
+            {
+                "type": "object",
+                "required": ["status", "symbol", "scope", "value", "evidence", "diagnostics"],
+                "properties": {
+                    "status": { "const": "verified" },
+                    "symbol": { "type": "string" },
+                    "scope": { "type": "string" },
+                    "value": { "type": "integer" },
+                    "evidence": { "type": "array", "items": excerpt_schema() },
+                    "diagnostics": diagnostics_schema(include_stats)
+                },
+                "additionalProperties": false
+            },
+            unknown_branch_schema(include_stats)
+        ]
+    });
+    let desc = if compact {
+        "Verify module.NAME static integer declaration from current bytes with evidence, or status=unknown. Read-only on target source."
+    } else {
+        "Verify a module.NAME static integer declaration from current source bytes, returning the verified integer with complete source provenance and refresh diagnostics, or status=unknown without a value. Read-only with respect to target source; updates the private SQLite cache only when configured without --fresh."
+    };
+    Tool::new(
+        TOOL_INSPECT_FACT,
+        desc,
+        schema_for_input::<InspectFactParams>().expect("valid inspect_fact input schema"),
+    )
+    .with_title("Inspect Verified Fact")
+    .with_raw_output_schema(raw_object_schema(output_schema))
+    .with_annotations(read_only_annotations("Inspect Verified Fact"))
+}
+
+fn build_inspect_provenance_tool(compact: bool) -> Tool {
+    let symbol_schema = json!({
+        "type": ["object", "null"],
+        "required": [
+            "symbol", "candidate_state", "unverified_candidate_only", "signature",
+            "module_digest_status", "affected_by_changes", "direct_inputs",
+            "direct_dependents", "transitive_dependents", "note"
+        ],
+        "properties": {
+            "symbol": { "type": "string" },
+            "candidate_state": { "type": "string" },
+            "unverified_candidate_only": { "type": "boolean" },
+            "signature": { "type": ["string", "null"] },
+            "module_digest_status": { "type": "string" },
+            "affected_by_changes": { "type": ["boolean", "null"] },
+            "direct_inputs": { "type": "array", "items": { "type": "string" } },
+            "direct_dependents": { "type": "array", "items": { "type": "string" } },
+            "transitive_dependents": { "type": "array", "items": { "type": "string" } },
+            "note": { "type": "string" }
+        },
+        "additionalProperties": false
+    });
+    let output_schema = json!({
+        "type": "object",
+        "required": ["status"],
+        "oneOf": [
+            {
+                "type": "object",
+                "required": [
+                    "status", "mode", "verifier_version", "branch", "cache_state",
+                    "cache_error", "workspace_modules", "conflicting_modules",
+                    "stored_modules", "added_modules", "modified_modules",
+                    "deleted_modules", "changed_modules", "stored_fact_count",
+                    "dirty_fact_count", "edge_count", "symbol_provenance", "diagnostics"
+                ],
+                "properties": {
+                    "status": { "const": "provenance" },
+                    "mode": { "type": "string", "enum": ["fresh", "persistent"] },
+                    "verifier_version": { "type": "string" },
+                    "branch": { "type": ["string", "null"] },
+                    "cache_state": { "type": "string" },
+                    "cache_error": { "type": ["string", "null"] },
+                    "workspace_modules": { "type": "array", "items": { "type": "string" } },
+                    "conflicting_modules": { "type": "array", "items": { "type": "string" } },
+                    "stored_modules": { "type": "array", "items": { "type": "string" } },
+                    "added_modules": { "type": "array", "items": { "type": "string" } },
+                    "modified_modules": { "type": "array", "items": { "type": "string" } },
+                    "deleted_modules": { "type": "array", "items": { "type": "string" } },
+                    "changed_modules": { "type": "array", "items": { "type": "string" } },
+                    "stored_fact_count": { "type": "integer", "minimum": 0 },
+                    "dirty_fact_count": { "type": "integer", "minimum": 0 },
+                    "edge_count": { "type": "integer", "minimum": 0 },
+                    "symbol_provenance": symbol_schema,
+                    "diagnostics": diagnostics_schema(false)
+                },
+                "additionalProperties": false
+            },
+            unknown_branch_schema(false)
+        ]
+    });
+    let desc = if compact {
+        "Read-only cache state, module diffs and dependency edges without exposing cached values."
+    } else {
+        "Inspect read-only cache state, verifier policy, refresh diagnostics (added, modified, deleted modules), and stored dependency edges without modifying SQLite or exposing cached integer values."
+    };
+    Tool::new(
+        TOOL_INSPECT_PROVENANCE,
+        desc,
+        schema_for_input::<InspectProvenanceParams>()
+            .expect("valid inspect_provenance input schema"),
+    )
+    .with_title("Inspect Knowledge Provenance")
+    .with_raw_output_schema(raw_object_schema(output_schema))
+    .with_annotations(read_only_annotations("Inspect Knowledge Provenance"))
+}

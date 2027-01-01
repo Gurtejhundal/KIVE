@@ -6,7 +6,9 @@ from pathlib import Path
 
 REVIEWED = {
     "MIT", "MIT OR Apache-2.0", "Apache-2.0 OR MIT", "MIT/Apache-2.0",
+    "Apache-2.0",
     "Unlicense OR MIT", "Unlicense/MIT", "Zlib",
+    "Zlib OR Apache-2.0 OR MIT",
     "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
     "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
     "(MIT OR Apache-2.0) AND Unicode-3.0",
