@@ -2,6 +2,8 @@
 
 ## Current review
 
+[PR #1](https://github.com/Gurtejhundal/KIVE/pull/1) merged into main. The M4.3 corrections at `7289471` passed Ubuntu, Windows and macOS on both [push](https://github.com/Gurtejhundal/KIVE/actions/runs/53175741438) and [PR validation](https://github.com/Gurtejhundal/KIVE/actions/runs/53175744646). [PR #2](https://github.com/Gurtejhundal/KIVE/pull/2) now targets main.
+
 [Corrected results and validation](docs/benchmarks/review-699b6b1.md) supersede the native communication and provenance comparisons below. The Windows rerun passed 58 Rust tests, both independent MCP clients, eight regression tests and budget checks. M4.3 remains opt-in. M5 supports offline comparisons and sequential mock resume. Production model evaluation remains open.
 
 ## Historical milestone notes
