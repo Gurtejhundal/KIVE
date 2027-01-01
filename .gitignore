@@ -1,0 +1,13 @@
+/target/
+*.db
+*.db-*
+*.sqlite*
+.env
+.env.*
+*.pem
+*.key
+__pycache__/
+.cache/
+.idea/
+.vscode/
+.DS_Store
