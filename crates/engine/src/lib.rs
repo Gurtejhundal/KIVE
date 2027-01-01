@@ -1,8 +1,10 @@
 //! Read-only Python source queries with optional persistent revalidation.
+mod memory;
 mod reader;
 mod search;
 mod store;
 mod strategy;
+pub use memory::{MemoryCache, MemoryStats};
 pub use strategy::{Execution, Plan, Session, Strategy};
 mod verifier;
 mod workspace;
@@ -11,7 +13,8 @@ use kive_contracts::Evidence;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use store::Store;
+use std::sync::{Arc, Mutex};
+use store::{CachedConn, Store};
 
 pub const PROVENANCE_NOTE: &str =
     "Use inspect_fact to verify current value and live source evidence.";
@@ -233,12 +236,32 @@ fn execute(
     options: QueryOptions,
     learn: bool,
 ) -> (Response, Stats, QueryMeta) {
+    execute_with_tiers(root, request, db, options, learn, None, None, true)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn execute_with_tiers(
+    root: &Path,
+    request: Request,
+    db: Option<&Path>,
+    options: QueryOptions,
+    learn: bool,
+    memory: Option<&MemoryCache>,
+    conn_slot: Option<&Mutex<Option<CachedConn>>>,
+    allow_l2_write: bool,
+) -> (Response, Stats, QueryMeta) {
     let mut stats = Stats::default();
     stats.io.learn = learn;
     stats.io.enabled = options.metrics || options.scoped;
     stats.io.scoped = options.scoped && matches!(request, Request::InspectFact { .. });
     let mut meta = QueryMeta {
-        mode: if db.is_some() { "persistent" } else { "fresh" },
+        mode: if db.is_some() && allow_l2_write {
+            "persistent"
+        } else if memory.is_some() {
+            "memory"
+        } else {
+            "fresh"
+        },
         verifier_version: store::VERSION,
         branch: None,
     };
@@ -249,6 +272,9 @@ fn execute(
         options.large_workspace,
         &mut stats,
         &mut meta,
+        memory,
+        conn_slot,
+        allow_l2_write,
     )
     .unwrap_or_else(|reason| Response::Unknown { reason });
     (result, stats, meta)
@@ -335,7 +361,7 @@ fn inspect_provenance_inner(
 
     let mut conflict_names: BTreeSet<String> = BTreeSet::new();
     for name in workspace_modules.iter().chain(cache.stored_modules.iter()) {
-        if snapshot.conflicts.contains(name) {
+        if workspace::has_conflict(&snapshot.conflicts, name) {
             conflict_names.insert(name.clone());
         }
     }
@@ -386,6 +412,44 @@ pub fn reset_cache(root: &Path, path: &Path) -> Result<(), String> {
     store.reset()
 }
 
+struct LazyRo<'a> {
+    root: &'a Path,
+    db: Option<&'a Path>,
+    opened: bool,
+    conn: Option<rusqlite::Connection>,
+    branch: Option<String>,
+}
+
+impl<'a> LazyRo<'a> {
+    fn new(root: &'a Path, db: Option<&'a Path>) -> Self {
+        Self {
+            root,
+            db,
+            opened: false,
+            conn: None,
+            branch: None,
+        }
+    }
+
+    fn lookup(&mut self, module: &str, digest: &str, io: &mut Metrics) -> Option<reader::Analysis> {
+        let db = self.db?;
+        if !self.opened {
+            self.opened = true;
+            if let Ok(Some(conn)) = store::open_readonly(self.root, db) {
+                if let Ok(branch) = workspace::branch(self.root, io) {
+                    self.conn = Some(conn);
+                    self.branch = Some(branch);
+                }
+            }
+        }
+        let (conn, branch) = (self.conn.as_ref()?, self.branch.as_deref()?);
+        Store::analysis_ro(conn, self.root, branch, module, digest)
+            .ok()
+            .flatten()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn run(
     root: &Path,
     request: Request,
@@ -393,6 +457,9 @@ fn run(
     large: bool,
     stats: &mut Stats,
     meta: &mut QueryMeta,
+    memory: Option<&MemoryCache>,
+    conn_slot: Option<&Mutex<Option<CachedConn>>>,
+    allow_l2_write: bool,
 ) -> Result<Response, String> {
     let target = match request {
         Request::FindSource { query, .. } => query,
@@ -402,10 +469,20 @@ fn run(
         return Err("invalid query".into());
     }
     let root = root.canonicalize().map_err(|_| "cannot open workspace")?;
-    let mut conn = db.map(|path| store::open(&root, path)).transpose()?;
+    let active_db = db.filter(|_| allow_l2_write);
+    let (mut conn, opened_path, opened_id) = match active_db {
+        Some(path) => {
+            let cached = conn_slot.and_then(|slot| slot.lock().ok().and_then(|mut g| g.take()));
+            let (c, p, id) = store::open_or_reuse(&root, path, cached)?;
+            (Some(c), Some(p), id)
+        }
+        None => (None, None, None),
+    };
+    let mut ro = LazyRo::new(&root, db.filter(|_| !allow_l2_write));
+    let mut final_res: Option<Result<Response, String>> = None;
     for attempt in 0..2 {
         stats.retries = attempt;
-        let branch = db
+        let branch = active_db
             .map(|_| workspace::branch(&root, &mut stats.io))
             .transpose()?;
         meta.branch.clone_from(&branch);
@@ -424,11 +501,14 @@ fn run(
                 &mut snapshot,
                 &mut touched,
                 cache.as_ref(),
+                &mut ro,
+                memory,
+                &root,
                 stats,
             )?
         } else {
             snapshot = workspace::observe(&root, large, stats)?;
-            index(&snapshot, cache.as_ref(), stats)?
+            index(&snapshot, cache.as_ref(), &mut ro, memory, &root, stats)?
         };
         let mut facts = BTreeMap::new();
         let result = match request {
@@ -443,9 +523,8 @@ fn run(
             }
         }
         drop(catalog);
-        if let Some(s) = &cache {
-            stats.io.sql_row_changes += s.tx.total_changes() - changes;
-        }
+        let row_delta = cache.as_ref().map_or(0, |s| s.tx.total_changes() - changes);
+        stats.io.sql_row_changes += row_delta;
         let before = (stats.files_read, stats.io.source_bytes);
         let check = if stats.io.scoped {
             scoped::validate(&root, large, &snapshot, &touched, stats)
@@ -454,20 +533,32 @@ fn run(
         };
         stats.io.validation_reads += stats.files_read - before.0;
         stats.io.validation_bytes += stats.io.source_bytes - before.1;
-        if !check?
-            || branch
-                != db
-                    .map(|_| workspace::branch(&root, &mut stats.io))
-                    .transpose()?
-        {
+        let branch_after = active_db
+            .map(|_| workspace::branch(&root, &mut stats.io))
+            .transpose()?;
+        if !check? || branch != branch_after {
             continue; // Dropping the transaction rolls back all pending changes.
         }
         if let Some(store) = cache {
-            store.tx.commit().map_err(store::error)?;
+            if row_delta > 0 {
+                store.tx.commit().map_err(store::error)?;
+            }
         }
-        return result;
+        final_res = Some(result);
+        break;
     }
-    Err("workspace changed during query".into())
+    if let (Some(c), Some(p), Some(slot)) = (conn, opened_path, conn_slot) {
+        if let Some(ref res) = final_res {
+            if res.is_ok() {
+                if let Some(stashed) = store::stash_conn(&root, &p, opened_id, c) {
+                    if let Ok(mut guard) = slot.lock() {
+                        *guard = Some(stashed);
+                    }
+                }
+            }
+        }
+    }
+    final_res.unwrap_or_else(|| Err("workspace changed during query".into()))
 }
 
 mod scoped;
@@ -481,38 +572,63 @@ fn parser() -> Result<tree_sitter::Parser, String> {
     Ok(parser)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn analyze(
     parser: &mut tree_sitter::Parser,
     cache: Option<&Store>,
+    ro: &mut LazyRo,
+    memory: Option<&MemoryCache>,
+    root: &Path,
     stats: &mut Stats,
     name: &str,
     digest: &str,
     source: &str,
-) -> Result<reader::Analysis, String> {
+) -> Result<Arc<reader::Analysis>, String> {
+    if let Some(mem) = memory {
+        if let Some(analysis) = mem.get(root, store::VERSION, name, digest) {
+            if let Some(store) = cache {
+                if store.analysis(name, digest)?.is_none() {
+                    store
+                        .save_analysis(name, digest, &analysis)
+                        .map_err(store::error)?;
+                }
+            }
+            return Ok(analysis);
+        }
+    }
     let saved = match cache {
         Some(store) => {
             let saved = store.analysis(name, digest)?;
             stats.io.lookup(saved.is_some());
             saved
         }
-        None => None,
+        None => {
+            let saved = ro.lookup(name, digest, &mut stats.io);
+            if saved.is_some() {
+                stats.io.lookup(true);
+            }
+            saved
+        }
     };
     let analysis = if let Some(analysis) = saved {
-        analysis
+        Arc::new(analysis)
     } else {
         stats.parses += 1;
         let start = stats.io.learn.then(std::time::Instant::now);
-        let analysis = reader::Analysis::parse(parser, name, source)?;
+        let parsed = Arc::new(reader::Analysis::parse(parser, name, source)?);
         if let Some(t) = start {
             stats.io.parse_ns += t.elapsed().as_nanos() as u64;
         }
         if let Some(store) = cache {
             store
-                .save_analysis(name, digest, &analysis)
+                .save_analysis(name, digest, &parsed)
                 .map_err(store::error)?;
         }
-        analysis
+        parsed
     };
+    if let Some(mem) = memory {
+        mem.insert(root, store::VERSION, name, digest, Arc::clone(&analysis));
+    }
 
     Ok(analysis)
 }
@@ -520,6 +636,9 @@ fn analyze(
 fn index<'a>(
     snapshot: &'a workspace::Snapshot,
     cache: Option<&Store>,
+    ro: &mut LazyRo,
+    memory: Option<&MemoryCache>,
+    root: &Path,
     stats: &mut Stats,
 ) -> Result<reader::Catalog<'a>, String> {
     let digests: BTreeMap<_, _> = snapshot
@@ -547,11 +666,21 @@ fn index<'a>(
     let mut catalog = reader::Catalog::new();
     let mut parser = parser()?;
     for (name, source) in &snapshot.files {
-        if snapshot.conflicts.contains(name) {
+        if workspace::has_conflict(&snapshot.conflicts, name) {
             return Err(format!("ambiguous module: {name}"));
         }
         let digest = digests[name].clone();
-        let analysis = analyze(&mut parser, cache, stats, name, &digest, source)?;
+        let analysis = analyze(
+            &mut parser,
+            cache,
+            ro,
+            memory,
+            root,
+            stats,
+            name,
+            &digest,
+            source,
+        )?;
         catalog.insert(
             name.as_str(),
             reader::Symbols {

@@ -4,13 +4,18 @@ use crate::workspace::{Inventory, Snapshot};
 use crate::{store, verifier::MAX_VISITS, Stats, Store};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::Arc;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn index<'a>(
     target: &str,
     mut view: Inventory,
     snapshot: &'a mut Snapshot,
     touched: &mut BTreeSet<String>,
     cache: Option<&Store>,
+    ro: &mut crate::LazyRo,
+    memory: Option<&crate::memory::MemoryCache>,
+    root: &Path,
     stats: &mut Stats,
 ) -> Result<Catalog<'a>, String> {
     let (module, name) = target.split_once('.').ok_or("expected module.name")?;
@@ -43,8 +48,17 @@ pub(super) fn index<'a>(
                 }
             }
             if let (Some(source), Some(digest)) = (bytes, digest) {
-                let analysis =
-                    crate::analyze(&mut parser, cache, stats, &module, &digest, &source)?;
+                let analysis: Arc<crate::reader::Analysis> = crate::analyze(
+                    &mut parser,
+                    cache,
+                    ro,
+                    memory,
+                    root,
+                    stats,
+                    &module,
+                    &digest,
+                    &source,
+                )?;
                 snapshot.files.insert(module.clone(), source);
                 analyses.insert(module.clone(), (digest, analysis));
             }

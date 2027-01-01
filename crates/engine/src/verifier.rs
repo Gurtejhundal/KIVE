@@ -27,6 +27,15 @@ enum Op {
 }
 
 impl Expression {
+    pub(crate) fn approx_bytes(&self) -> usize {
+        self.program.len().saturating_mul(std::mem::size_of::<Op>())
+            + self
+                .names
+                .iter()
+                .map(|(n, _)| n.len() + std::mem::size_of::<usize>() + 24)
+                .sum::<usize>()
+    }
+
     pub fn compile(source: &str, node: Node) -> Result<Self, String> {
         let mut expr = Self {
             program: vec![],
