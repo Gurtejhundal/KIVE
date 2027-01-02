@@ -1,6 +1,12 @@
 # KIVE changelog
 
-## M5.3.1 local changes
+## M5.3.2 local persistence optimization (`m5.3.2-persistence-optimization`)
+
+- Profile the complete SQLite persistence pipeline (`crates/engine/src/profile_m532.rs`, ignored diagnostic test). Reject `WAL`/`synchronous=NORMAL` to preserve `PRAGMA synchronous=FULL` durability.
+- Add BLAKE3-verified L1 `MemoryCache` read-through in `Strategy::Persistent` (`store::Store::verify_analysis_checksum`), skip redundant `invalidate` CTEs on `new_scope`, skip dead `SELECT analysis` on `known_absent` modules, and calibrate `TierCost::default().ewma_l2_write_ns` from `2 ms` to `8 ms` (`10 ms` threshold).
+- Add `persistent_l1_hit_still_rejects_corrupt_sqlite_analysis` and strengthen `explicit_release_allows_rename_and_reopen`. Add `benchmarks/m532/` break-even sweep + 4 charts and [docs/benchmarks/m5.3.2/README.md](docs/benchmarks/m5.3.2/README.md). Zero schema, policy (`python-flat-v3`), or dependency changes.
+
+## M5.3.1 (merged in PR #3, `69b5a0a`)
 
 - Enforce the flat identifier policy across participating modules and isolate v2 cache scopes.
 - Lengthen compact session identifiers, add explicit connection release and index Windows shadow candidates per observation.
