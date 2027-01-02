@@ -126,6 +126,8 @@ These are preliminary single-fixture controlled results on one 1.5B local CPU mo
 - **M5.1 local Ollama pilot (`500/500` calls, `5,992` engine-sweep rows):** exact reproduction of prior pilot; minimal inline cut prompt tokens `63.1%` vs default MCP on `S05` (`760–764` vs `2,070`); engine sweep confirmed `0` stale and `50–100` compact-line byte crossover. [m5.1-results.md](docs/benchmarks/m5.1-results.md)
 - **M5.2 focused break-even (`499/500` calls):** discovered Ollama `0.40.26` exposes `prompt_eval_cached_count` (`35.6 ms` KV cache hit vs `4,179 ms` cold), captured the `200L` controlled comparison above, and pinpointed BLAKE3 hex-digest tokenization as the main overhead vs `locate_symbol`. [m5.2-results.md](docs/benchmarks/m5.2-results.md)
 
+- **M5.3 context compaction & audit recovery (`331/500` calls, controlled `200L`):** opt-in `--evidence-mode compact` beat digest-free `locate_symbol` (`-52.4%` logical / `-47.5%` uncached prompt tokens, `-26.3%` mean E2E, `0` stale) while preserving `op="a"` full BLAKE3 audits (`3/3`). Negative result: `autonomous_freeform` scored `0/4` across all arms. [m5.3-results.md](docs/benchmarks/m5.3-results.md) · [m5.3-architecture.md](docs/m5.3-architecture.md)
+
 ## 10. Benchmark Visualizations (All 10 Original M5.2 Charts)
 
 All charts below are the unmodified original outputs from M5.2 stored in [docs/benchmarks/charts/m5.2/](docs/benchmarks/charts/m5.2/) with machine-readable data in [chart_data.json](docs/benchmarks/charts/m5.2/chart_data.json). Each caption distinguishes **measured LLM tokens**, **deterministic payload bytes (not tokens)**, **tool-only latency**, and **end-to-end latency**.
@@ -300,8 +302,8 @@ Local Ollama reproduction requires `qwen2.5-coder:1.5b` (Q4_K_M, digest `d7372fd
 | M5 Offline infrastructure | Complete |
 | M5.1 Real-agent pilot | Initial evaluation complete |
 | M5.2 Break-even evaluation | Initial evaluation complete |
-| M5.3 Model-facing context optimization | Upcoming |
-| M5.4 Stronger models and real repositories | Planned |
+| M5.3 Model-facing context optimization | Initial evaluation complete ([m5.3-results.md](docs/benchmarks/m5.3-results.md)) |
+| M5.4 Stronger models and real repositories | Upcoming |
 | M6 Reliability and scalability | Planned |
 | M7 Research publication | Planned |
 
@@ -313,7 +315,7 @@ Full details: [ROADMAP.md](ROADMAP.md) · [STATUS.md](STATUS.md).
 - **Architecture & consistency:** [docs/architecture.md](docs/architecture.md) · [docs/m4-consistency-model.md](docs/m4-consistency-model.md) · [docs/m4.1-architecture.md](docs/m4.1-architecture.md) · [docs/m4.1-cost-model.md](docs/m4.1-cost-model.md)
 - **Decision records:** [docs/decisions.md](docs/decisions.md) · [docs/decisions/m4.2-stabilization.md](docs/decisions/m4.2-stabilization.md) · [docs/decisions/m4.3-communication-and-tiers.md](docs/decisions/m4.3-communication-and-tiers.md) · [docs/decisions/takeover-audit-2027-01-01.md](docs/decisions/takeover-audit-2027-01-01.md)
 - **Research reports:** [M1–M2](docs/benchmarks/migration.md) · [M4](docs/benchmarks/m4-results.md) · [M4.1](docs/benchmarks/m4.1-results.md) · [M4.2](docs/benchmarks/m4.2-results.md) · [M4.3](docs/benchmarks/m4.3-results.md) · [Review `699b6b1`](docs/benchmarks/review-699b6b1.md) · [M5 Ollama Pilot](docs/benchmarks/m5-ollama-pilot/REPORT.md) · [M5.1](docs/benchmarks/m5.1-results.md) · [M5.2](docs/benchmarks/m5.2-results.md)
-- **Research plan:** [docs/research.md](docs/research.md) · [docs/m5-plan.md](docs/m5-plan.md) · [docs/handover.md](docs/handover.md)
+- **Research plan & handover:** [docs/HANDOVER.md](docs/HANDOVER.md) · [docs/RESEARCH_HISTORY.md](docs/RESEARCH_HISTORY.md) · [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) · [docs/research.md](docs/research.md) · [docs/m5-plan.md](docs/m5-plan.md)
 
 ## 17. Contributing
 

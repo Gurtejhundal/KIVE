@@ -1,6 +1,6 @@
 # KIVE Research and Benchmark Index
 
-Central index of every completed KIVE milestone report, raw measurement archive, chart collection, and reproduction entry point. Historical reports are preserved verbatim rather than overwritten by later conclusions.
+Central index of every completed KIVE milestone report, raw measurement archive, chart collection, and reproduction entry point. Historical reports are preserved verbatim rather than overwritten by later conclusions. See also [HANDOVER.md](../HANDOVER.md), [RESEARCH_HISTORY.md](../RESEARCH_HISTORY.md), [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), and the SHA-256 [ARCHIVE_MANIFEST.json](ARCHIVE_MANIFEST.json).
 
 ## Milestone Overview
 
@@ -18,6 +18,7 @@ Central index of every completed KIVE milestone report, raw measurement archive,
 | M5 Ollama Feasibility | [m5-ollama-pilot/REPORT.md](m5-ollama-pilot/REPORT.md) | Complete (CPU feasibility pilot) | Expand to multi-task break-even evaluation (M5.1) |
 | M5.1 Pilot | [m5.1-results.md](m5.1-results.md) · [m5.1/data/](m5.1/data/) · [charts/m5.1/](charts/m5.1/) | Initial evaluation complete (`500/500`) | Run focused realistic-config break-even evaluation (M5.2) |
 | M5.2 Break-Even | [m5.2-results.md](m5.2-results.md) · [m5.2/data/](m5.2/data/) · [charts/m5.2/](charts/m5.2/) | Initial evaluation complete (`499/500`) | Design compact model-facing evidence mode (M5.3) |
+| M5.3 Context Opt | [m5.3-results.md](m5.3-results.md) · [m5.3/data/](m5.3/data/) · [charts/m5.3/](charts/m5.3/) | Initial evaluation complete (`331/500`) | Test stronger models & pinned real repos (M5.4) |
 
 ---
 
@@ -62,7 +63,7 @@ Central index of every completed KIVE milestone report, raw measurement archive,
 - **Methodology:** 100-edit and 1,000-edit replays plus held-out 432-query evaluation across 8 histories (later reinforced in [takeover-audit.md](takeover-audit.md)).
 - **Results:** Held-out `auto` median `4.27 ms` vs fixed `persistent` `3.84 ms` (takeover audit rerun: `5.14 ms` vs `3.61 ms`, `74.07%` selection accuracy).
 - **Problems & Limitations:** Selection trails fixed persistence on held-out workloads; fixed-path speedups must not be attributed to the selector.
-- **Raw Data & Report:** [m4.1-results.md](m4.1-results.md) · [m4.1/](m4.1/) · [takeover-audit.md](takeover-audit.md).
+- **Raw Data & Report:** [m4.1-results.md](m4.1-results.md) · [m4.1/](m4.1/) · [takeover-audit.md](takeover-audit.md) · [takeover-audit/data/](takeover-audit/data/).
 - **Reproduction:** See [m4.1-results.md](m4.1-results.md).
 - **Charts:** None.
 - **Next Decision:** Fix writer-permit serialization, schemas, and communication size (M4.2).
@@ -73,7 +74,7 @@ Central index of every completed KIVE milestone report, raw measurement archive,
 - **Methodology:** Concurrent MCP load probe (`c=1..16`), JSON Schema validation, response byte accounting, 50 Rust tests.
 - **Results:** `auto_fresh_db` (`c=16`): `28.84 ms / 554.8 r/s → 10.29 ms / 1,554.9 r/s`; `--compact` `tools/list` `22,081 → 9,514 B`, `inspect_fact` `3,305 → 2,333 B` (bytes, not tokens).
 - **Problems & Limitations:** Compact tool definitions (`9,887 B` with native baseline) still dominated communication overhead; offline mock had a grader-object bug later fixed in `699b6b1`.
-- **Raw Data & Report:** [m4.2-results.md](m4.2-results.md) · [decisions](../decisions/m4.2-stabilization.md).
+- **Raw Data & Report:** [m4.2-results.md](m4.2-results.md) · [m4.2/data/](m4.2/data/) · [decisions](../decisions/m4.2-stabilization.md).
 - **Reproduction:** `python benchmarks/m42_measure.py` and [benchmarks/m5/README.md](../../benchmarks/m5/README.md).
 - **Charts:** None.
 - **Next Decision:** Build single-tool minimal MCP and tiered execution (M4.3).
@@ -84,7 +85,7 @@ Central index of every completed KIVE milestone report, raw measurement archive,
 - **Methodology:** 960 held-out queries across seeds `741293`/`319547`, 648-row offline M5 rerun (`seed 20270101`), 58 Windows Rust tests, budget-safety tests.
 - **Results:** Minimal discovery `739 B` wire (`575 B` model-facing); random 128-bit ref made fact-only `76 B`, separate `op=f`+`op=e` `885 B`, inline `809 B`. Zero stale answers in 960 held-out queries. Corrected `A_native` mean payload was `187.5 B` (fixing old `6,581.7 B` grader-object artifact).
 - **Problems & Limitations:** Only fixed `persistent scoped` passed `T31`/`T32` provenance (`6/6`); continuous small-file edits remain slower under tiered/persistent than fresh; evidence refs expire on eviction/restart.
-- **Raw Data & Report:** [m4.3-results.md](m4.3-results.md) · [review-699b6b1.md](review-699b6b1.md) · [review-699b6b1/](review-699b6b1/).
+- **Raw Data & Report:** [m4.3-results.md](m4.3-results.md) · [m4.3/data/](m4.3/data/) · [review-699b6b1.md](review-699b6b1.md) · [review-699b6b1/](review-699b6b1/).
 - **Reproduction:** See [review-699b6b1.md](review-699b6b1.md).
 - **Charts:** None.
 - **Next Decision:** Run first real local Ollama feasibility pilot.
@@ -95,7 +96,7 @@ Central index of every completed KIVE milestone report, raw measurement archive,
 - **Methodology:** 540–648 mock rows (`benchmarks/m5/`) + 5-arm shuffled 4-phase local Ollama block (`cold`, `repeat`, `edit`, `delete`, seed `5368945`, original vs premature-guess-scrubbed sensitivity run).
 - **Results:** Sensitivity run: all 5 arms `4/4`; `A_native`/`E_file_cache` `12` calls / `1,695` ptok / `1.66–1.68 s`; `F_kive_minimal_tiered` `8` calls / `2,001` ptok / `2.65 s` (`-33.3%` calls, `+18.1%` prompt count, `+57.7%` latency).
 - **Problems & Limitations:** Tiny 2-file fixture, fixed known symbol, constrained action menu, no blind discovery, no provider billing.
-- **Raw Data & Report:** [benchmarks/m5/README.md](../../benchmarks/m5/README.md) · [m5-ollama-pilot/REPORT.md](m5-ollama-pilot/REPORT.md) · [m5-ollama-pilot/](m5-ollama-pilot/).
+- **Raw Data & Report:** [benchmarks/m5/README.md](../../benchmarks/m5/README.md) · [m5-offline/data/](m5-offline/data/) · [m5-ollama-pilot/REPORT.md](m5-ollama-pilot/REPORT.md) · [m5-ollama-pilot/](m5-ollama-pilot/).
 - **Reproduction:** See [m5-ollama-pilot/REPORT.md](m5-ollama-pilot/REPORT.md).
 - **Charts:** None.
 - **Next Decision:** Run controlled multi-scenario evaluation and staged break-even sweep (M5.1).
@@ -121,3 +122,14 @@ Central index of every completed KIVE milestone report, raw measurement archive,
 - **Reproduction:** [benchmarks/m52/README.md](../../benchmarks/m52/README.md).
 - **Charts:** [charts/m5.2/](charts/m5.2/) (10 PNG + 10 SVG + [chart_data.json](charts/m5.2/chart_data.json)).
 - **Next Decision:** Separate machine-verification metadata from model-facing context in M5.3 before testing stronger models and real repositories (M5.4).
+
+### M5.3 — Model-Facing Context Optimization
+- **Objective:** Isolate why KIVE inline evidence lost to `locate_symbol` in M5.2 and implement an opt-in compact model-facing representation preserving live-revalidated full cryptographic audit recovery (`op="a"`).
+- **Status:** Initial evaluation complete (`331/500` budget calls, `499.9 s`; local uncommitted; zero new dependencies).
+- **Methodology:** 14-variant single-variable Ollama ablation (`15` calls), zero-LLM sweeps (`10..5,000L`, `depth 1..20`, 9 lifecycle checks), and counterbalanced `127`-row Ollama benchmark (`qwen2.5-coder:1.5b` Q4_K_M, `num_ctx=8192`) including fair digest-free `B_native_opt_nodigest` and `autonomous_freeform`.
+- **Results:** BLAKE3 digests caused `47.0%` of `A_full_inline`'s token delta. On `continuity_200L` (`n=5/arm`, all `5/5` ok, `0` stale), `E_kive_compact` beat digest-free `B_native_opt_nodigest` by **`-47.5%` uncached tokens** (`93.6` vs `178.4`) and **`-26.3%` E2E latency** (`2,304.0` vs `3,125.2 ms`); `G_kive_compact_source` beat it by `-30.3%` uncached / `-18.4%` E2E. Paired `d=1` bootstrap 95% CIs (`n=13`): `E-B` `-83.8 [-96.0, -70.1]` uncached / `-825.0 [-918.6, -719.9] ms`. `E_kive_compact_audit` recovered full BLAKE3 audits on `3/3` trials (`505.7` uncached, `5.63 s`). All 60 Rust tests (incl. 1,200 mixed edits) and 5/5 MCP clients passed.
+- **Problems & Limitations:** `autonomous_freeform` scored `0/4` across all arms (`0` stale; `1.5B` loops); `dep_depth` `d=1` had a `chain_syms` harness bug for `B_native_opt_nodigest` (`d=3`/`d=5` unaffected, where `1.5B` guessed `6` vs `20`/`48`); `budget.json` retained `"milestone": "M5.2"` label; `depth_20` returned `unknown` (`MAX_DEPTH=48`).
+- **Raw Data & Report:** [m5.3-results.md](m5.3-results.md) · [../m5.3-architecture.md](../m5.3-architecture.md) · [m5.3/data/](m5.3/data/).
+- **Reproduction:** [benchmarks/m53/README.md](../../benchmarks/m53/README.md).
+- **Charts:** [charts/m5.3/](charts/m5.3/) (15 PNG + 15 SVG + [chart_data.json](charts/m5.3/chart_data.json)).
+- **Next Decision:** Fix `d=1` `chain_syms` and evaluate stronger models (`7B+` or authorized API) on pinned real Python repositories in M5.4.
