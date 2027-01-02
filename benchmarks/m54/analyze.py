@@ -24,14 +24,17 @@ LLM_FIELDS = (
     "monetary_cost_usd",
 )
 
-# Pre-registered acceptance targets (frozen before collecting headline live measurements).
+# Pre-registered acceptance targets reconciled with current research objectives
+# (frozen before collecting headline live measurements). Note: passing these
+# gates reflects *observed* behavior on the evaluated sample, never a universal
+# correctness guarantee across unseen repositories or prompts.
 ACCEPTANCE_TARGETS = {
     "uncached_input_tokens_reduction_min": 0.40,
     "monetary_cost_reduction_min": 0.25,
     "e2e_latency_reduction_min": 0.25,
     "verified_false_positive_rate_max": 0.0,
-    "stale_reuse_rate_max": 0.01,
-    "final_accuracy_delta_min": -0.02,
+    "stale_reuse_rate_max": 0.0,
+    "final_accuracy_delta_min": 0.0,
 }
 
 
@@ -171,9 +174,10 @@ def analyze_run(run_dir: Path, resamples: int = 10000) -> dict[str, Any]:
         acc_delta = s["final_answer_accuracy"] - b["final_answer_accuracy"]
         stale_rate = (s["stale_value_reuse_count"] + s["stale_evidence_reuse_count"]) / s["n_rows"]
         gates[arm] = {
-            "correctness_no_false_verified": s["false_verified_count"] == 0,
-            "stale_reuse_below_1pct": stale_rate < ACCEPTANCE_TARGETS["stale_reuse_rate_max"],
-            "accuracy_delta_ge_minus_2pp": acc_delta >= ACCEPTANCE_TARGETS["final_accuracy_delta_min"],
+            "correctness_zero_observed_false_verified": s["false_verified_count"] == 0,
+            "stale_reuse_zero_observed": (s["stale_value_reuse_count"] + s["stale_evidence_reuse_count"]) == 0,
+            "accuracy_delta_ge_0pp": acc_delta >= ACCEPTANCE_TARGETS["final_accuracy_delta_min"],
+            "observed_vs_universal_note": "Observed sample metrics only; not a universal correctness guarantee.",
             "uncached_tokens_ge_40pct_reduction": "NOT_EVALUATED_MOCK_ONLY" if is_mock else (
                 (1.0 - s["mean_uncached_input_tokens"] / b["mean_uncached_input_tokens"]) >= ACCEPTANCE_TARGETS["uncached_input_tokens_reduction_min"]
                 if b["mean_uncached_input_tokens"] else "UNCLASSIFIED_ZERO_DENOMINATOR"
