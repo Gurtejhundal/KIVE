@@ -1,6 +1,13 @@
 # KIVE status
 
-## M5.4 offline preparation (2027-01-02, local branch `m5.4-real-world-evaluation`)
+## M5.4 live evaluation & real-world capability assessment (2027-01-02, local branch `m5.4-real-world-evaluation`)
+
+Completed authorized `qwen2.5-coder:3b` Q4_K_M (`f72c60cabf62...`, Ollama `0.40.26`) live evaluation within budget (**`282/400` calls**, **`962.2 s` / `16.0 min`**, `\$0` paid APIs, unpushed/unmerged). Experimental cold/warm worker-reset probes verified (`0` → `33` cached tokens, `3,094 ms` → `187 ms`); `D_kive_persistent` restarts confirmed `verified_warm_storage` (`parses=0, reused_facts=3`).
+
+- **Track 1 (`8` unmodified pinned repos, `66` non-test `.py`):** **`0/66` (`0.0%`)** verified (`0/17` `inspect_fact` probes, `0` false positives; `7/8` `find_source` inside `src/<pkg>/`). Discovered `KI-21`: `workspace::sensitive(&text)` substring-matches words like `"password"`/`"secret"`, silently excluding **`11/66` (`16.7%`)** real library files (`bottle.py`, `six.py`, `itsdangerous/signer.py`, etc.). `3B` guessed on Turn 1 in unconstrained (`0/16`) and `T1J` (`0/4`) runs; `tool_first` yielded `0/8` both arms (`C` `fallback=7/8`, `abstained=1/8`).
+- **Track 2 (`derived_flat_config_overlay`, strictly separate):** Controlled KIVE arms `C/D/E/F` scored **`26/26` (`100%`)** exact value + evidence (`0` false+, `0/0` stale); `200L` cold uncached vs `B_native_opt` `-16.3%` (`208.5` vs `249.0`), warm uncached `-45.8%` (`36.8` vs `67.8`), vs `A_native_full` `-92.5%` (`2,768`). Scratchpad fairness (`n=6` B/C): KIVE cut generated tokens `-41%` to `-44%` and E2E `-30%` to `-36%` (`-10%` to `-11%` uncached input). `1,200L` `D` restart cut engine time `-89.5%` (`42.4 → 4.4 ms`), drowned by `~5.4 s` CPU LLM inference. `AUTOJ` (`format="json"`): `C` & `D` `7/7` exact (`B` confounded by shared KIVE prompt example `"e": true`). See [M5.4 report & raw data](docs/benchmarks/m5.4/README.md).
+
+## M5.4 offline preparation (2027-01-02, earlier commit on `m5.4-real-world-evaluation`)
 
 PR #4 (`m5.3.2-persistence-optimization`) passed Ubuntu, Windows, and macOS CI on both push (`53283011783`) and PR (`53283018713`) and merged into `main` at **`25889cc75f64446e27b53deb8ba3348d04a412e0`**. Branched locally to `m5.4-real-world-evaluation` (unpushed, offline-only: zero model downloads, zero live LLM runs, zero paid APIs).
 

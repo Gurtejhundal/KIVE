@@ -1,5 +1,9 @@
 # KIVE changelog
 
+## M5.4 live evaluation & capability audit (`m5.4-real-world-evaluation`, local)
+
+- Add `benchmarks/m54/{capability_audit,ollama_worker,live_eval,analyze_live,followup_diag,followup_replicates}.py`, run local `qwen2.5-coder:3b` Q4_K_M (`282/400` calls, `16.0 min`, zero paid APIs), reconcile `analyze.py` targets (`0` false+, `0` stale, `0 pp` delta), archive sanitized records under `docs/benchmarks/m5.4/`, and document `KI-21` (`workspace::sensitive(&text)` drops `11/66` unmodified files).
+
 ## M5.4 offline preparation (`m5.4-real-world-evaluation`, local)
 
 - Add `benchmarks/m54/` (`repos.json` with 8 pinned Python repos, non-executing AST/`tokenize`/`blake3` `oracle.py`, validated `cache_controls.py`, hard-guarded mock-only 6-arm `harness.py`, cluster-bootstrap `analyze.py`, `test_m54.py`, `README.md`) and [docs/m5.4-protocol.md](docs/m5.4-protocol.md). Zero model downloads, zero live LLM runs, zero paid APIs.

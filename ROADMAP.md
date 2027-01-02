@@ -15,7 +15,7 @@
 | M5.3 | Model-facing context optimization ([m5.3-architecture.md](docs/m5.3-architecture.md) · [m5.3-results.md](docs/benchmarks/m5.3-results.md)) | Historical evaluation archived |
 | M5.3.1 | [Identifier safety, measurement repair, attribution](docs/benchmarks/m5.3.1/README.md) | Merged (PR #3) |
 | M5.3.2 | [Persistence overhead investigation & optimization](docs/benchmarks/m5.3.2/README.md) | Merged (PR #4, `25889cc`; engine-level only) |
-| M5.4 | [Pinned repos, independent oracle, cache controls, 6-arm protocol](docs/m5.4-protocol.md) | Offline harness verified (live runs blocked pending authorization) |
+| M5.4 | [Live 3B eval & real-world gap audit](docs/benchmarks/m5.4/README.md) · [protocol](docs/m5.4-protocol.md) | Complete locally on `m5.4-real-world-evaluation` (`282/400` calls, awaiting review) |
 | M5.5 | Autonomous discovery, fallback and audit demand | Planned |
 | M5.6 | Extend the offline attribution pilot to diverse workloads and approved inference | Planned |
 | M6 | Reliability, crash recovery, Windows handle lifecycle, concurrency & scaling | Planned |
