@@ -161,9 +161,10 @@ struct TierCost {
 impl Default for TierCost {
     fn default() -> Self {
         Self {
-            // Conservative cold-start seed (2 ms); replaced immediately by
-            // online EWMA once real L2 write/open cycles are observed.
-            ewma_l2_write_ns: 2_000_000,
+            // Conservative cold-start seed (8 ms, threshold 10 ms) grounded in
+            // measured NVMe SQLite DELETE+FULL cold-open/write/fsync cost (~10-14 ms);
+            // replaced immediately by online EWMA once real L2 writes are observed.
+            ewma_l2_write_ns: 8_000_000,
             l2_samples: 0,
         }
     }
@@ -386,8 +387,10 @@ impl Session {
             ..
         } = plan;
         let persistent = decision.selected == Strategy::Persistent;
-        let use_memory = matches!(decision.selected, Strategy::Memory | Strategy::Tiered)
-            || self.requested == Strategy::Tiered;
+        let use_memory = matches!(
+            decision.selected,
+            Strategy::Memory | Strategy::Persistent | Strategy::Tiered
+        ) || self.requested == Strategy::Tiered;
         let mem = use_memory.then_some(&self.memory);
         let db = self
             .db()
@@ -698,6 +701,49 @@ mod tests {
     }
 
     #[test]
+    fn persistent_l1_hit_still_rejects_corrupt_sqlite_analysis() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("src");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::write(root.join("m.py"), "X = 7\n").unwrap();
+        let db = tmp.path().join("cache.sqlite");
+        let opts = QueryOptions {
+            scoped: true,
+            metrics: true,
+            ..Default::default()
+        };
+        let session = Session::new(
+            root,
+            Some(db.clone()),
+            opts,
+            false,
+            Some(Strategy::Persistent),
+        )
+        .unwrap();
+        let req = || Request::InspectFact { symbol: "m.X" };
+        assert!(matches!(
+            session.query(req()).0,
+            Response::Verified { value: 7, .. }
+        ));
+        // Second in-process query hits L1 after validating SQLite checksum.
+        let (r2, s2, _) = session.query(req());
+        assert!(matches!(r2, Response::Verified { value: 7, .. }));
+        assert_eq!(s2.parses, 0);
+        assert!(session.memory_stats().hits >= 1);
+
+        // Tamper with SQLite files.analysis while L1 MemoryCache is warm.
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute("UPDATE files SET analysis = X'626164'", [])
+            .unwrap();
+        drop(conn);
+        let (r3, _, _) = session.query(req());
+        assert!(
+            matches!(r3, Response::Unknown { reason } if reason.contains("corrupt cached analysis")),
+            "warm L1 cache must never mask corrupt SQLite analysis"
+        );
+    }
+
+    #[test]
     fn explicit_release_allows_rename_and_reopen() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("src");
@@ -722,7 +768,27 @@ mod tests {
         std::fs::rename(&db, tmp.path().join("saved.sqlite")).unwrap();
         let (r, stats, _) = s.query(req());
         assert!(matches!(r, Response::Verified { value: 5, .. }));
-        assert_eq!(stats.parses, 1);
+        assert!(db.is_file(), "reopened session must recreate cache.sqlite");
+        assert_eq!(
+            stats.reused_facts, 0,
+            "must not reuse facts from renamed saved.sqlite"
+        );
+        assert_eq!(stats.changed_modules, vec!["m"]);
+        // L1 reused pure Analysis for the identical live digest while writing the new DB.
+        assert_eq!(stats.parses, 0);
+        // Confirm a fresh restarted Session reads both analysis and fact from the new DB.
+        let restarted = Session::new(
+            s.root.clone(),
+            Some(db),
+            QueryOptions::default(),
+            false,
+            Some(Strategy::Persistent),
+        )
+        .unwrap();
+        let (r2, stats2, _) = restarted.query(req());
+        assert!(matches!(r2, Response::Verified { value: 5, .. }));
+        assert_eq!(stats2.parses, 0);
+        assert_eq!(stats2.reused_facts, 1);
     }
 
     #[cfg(windows)]

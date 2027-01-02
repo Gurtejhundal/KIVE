@@ -88,6 +88,10 @@ The [takeover audit](benchmarks/m5.3.1/audit/KIVE-M5.3.1-audit.md) found a false
 
 The [new report](benchmarks/m5.3.1/README.md) distinguishes historical data, retrospective labels and 864 new offline measurements. Six historical stale flags were unedited. Two trials had invalid routing and four were genuine answer errors. Credit addback yields 27.9% versus the observed 47.53% uncached reduction on one fixture. No new inference occurred. SQLite reused 240 bindings while increasing average history time on this host. This leaves model, generalization and monetary hypotheses open.
 
+## M5.3.2 persistence overhead investigation (`2027-01-02`, local branch)
+
+Merged PR #3 (`69b5a0a`), reproduced M5.3.1 baseline on AMD Ryzen 7 5800HS / NVMe SSD, profiled every pipeline stage, rejected `WAL`/`synchronous=NORMAL` (no durability compromise), and implemented BLAKE3-verified L1 read-through in `Strategy::Persistent`, `new_scope`/`known_absent` dead-SQL skips, and `TierCost::default().ewma_l2_write_ns = 8 ms` ([m5.3.2/README.md](benchmarks/m5.3.2/README.md)). Paired whole-history deltas vs `C` flipped negative at `1,200L` `D-C` (`+20.41/+7.12 → -11.99/-7.52 ms`) and `200L` `F-C` (`+8.18/+11.14 → -11.36/-15.96 ms`); `200L` `D-C` remained `+65.28/+70.51 ms` due to irreducible `DELETE+FULL` NTFS fsyncs (`4.2–6.2 ms`/commit). A `335`-sequence break-even sweep (`0` stale) located cross-process `persistent` wins at `500L × 10`, `1,200L × 5`, and `2,000L × 2` (`-9.5%` to `-48.2%`). Passed `65/65` Rust tests (debug + release), `8/8` MCP clients, and `10,000/10,000` mixed edits.
+
 ## Unresolved Questions
 1. Performance on `7B+` local / frontier API models and pinned real open-source Python repositories (M5.4).
 2. Autonomous tool-selection accuracy when stronger models use compact KIVE vs optimized native tools.

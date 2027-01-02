@@ -1,5 +1,13 @@
 # KIVE status
 
+## M5.3.2 persistence overhead investigation (2027-01-02, local branch `m5.3.2-persistence-optimization`)
+
+PR #3 (`m5.3.1-corrections`) merged into `main` at `69b5a0a` after passing Ubuntu, Windows, and macOS CI on both push (`53278675004`) and PR (`53278706815`). Branched locally to `m5.3.2-persistence-optimization` (unpushed, unmerged).
+
+Reproduced M5.3.1 baseline on AMD Ryzen 7 5800HS / NVMe SSD (`200L` `D-C`: `+78.41` / `+70.78 ms`; `1,200L` `D-C`: `+20.41` / `+7.12 ms`; `200L` `F-C`: `+8.18` / `+11.14 ms`). Stage profiling identified irreducible `DELETE+FULL` NTFS commit fsyncs (`4.2–6.2 ms`/commit), redundant JSON decode on in-process `Persistent` repeats (`3.34 ms` at `1,200L`), dead `invalidate` CTEs on new empty scopes (`529–789 µs`), and an understated `2 ms` `Tiered` cold-start write seed. Rejected `WAL`/`synchronous=NORMAL` (did not justify complexity or weakened durability).
+
+Implemented three correctness-preserving optimizations (zero schema, policy, durability, or dependency changes): L1 `MemoryCache` read-through in `Strategy::Persistent` with SQLite BLAKE3 checksum verification (`verify_analysis_checksum`), skipping `invalidate` on `new_scope` and redundant `SELECT` on `known_absent` modules, and calibrating `TierCost::default().ewma_l2_write_ns` to `8 ms` (`10 ms` threshold). Post-opt results flipped `1,200L` `D-C` to **`-11.99` / `-7.52 ms`** and `200L` `F-C` to **`-11.36` / `-15.96 ms`** (both 95% CIs `< 0`), cut `1,200L` `D_rep` `-48.3%` (`8.17 → 4.22 ms`), and eliminated `inv_cold` (`789/529 → 0.4 µs`). `200L` `D-C` remains `+65.28` to `+70.51 ms` due to `DELETE+FULL` fsyncs. `335`-sequence break-even sweep (`0` stale) shows `persistent` wins cross-process restarts from `500L × 10` / `1,200L × 5` / `2,000L × 2` (`-9.5%` to `-48.2%`). Passed **65/65** Rust tests in both debug and release, `fmt`, `clippy -D warnings`, `128` licenses, `8/8` MCP clients, `test_budget_safety`, `test_review` (`9/9`), `test_corrections` (`11/11`), and `10,000/10,000` mixed edits. See [M5.3.2 report & 4 charts](docs/benchmarks/m5.3.2/README.md).
+
 ## M5.3.1 local corrective implementation
 
 Base `e6105ab` includes the merged M4.3 review and M5.3 archive. The local tree adds policy v3, 128-bit compact session prefixes, explicit SQLite release and benchmark corrections. Windows passed 64 tests per profile and eight MCP configurations. The five new seeds gave 10,000 matched decisions across ten configurations. No new model calls were made. See the [report and evidence](docs/benchmarks/m5.3.1/README.md). M5.4 remains unstarted.

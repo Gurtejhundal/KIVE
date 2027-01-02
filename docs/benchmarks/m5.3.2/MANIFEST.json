@@ -1,0 +1,174 @@
+{
+  "schema": "kive-m532-manifest-v1",
+  "root": "docs/benchmarks/m5.3.2",
+  "hash_basis": "git-blob-lf-normalized",
+  "file_count": 33,
+  "total_bytes": 3380515,
+  "files": [
+    {
+      "path": "docs/benchmarks/m5.3.2/charts/01_before_after_paired_deltas.png",
+      "bytes": 86783,
+      "sha256": "c9e3d9eca75e7073f8debfb570cd1f190512b74950f6dd280690e309d6a58ea0"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/charts/01_before_after_paired_deltas.svg",
+      "bytes": 88956,
+      "sha256": "0ca2e0d4d36a1299deaf7fc1b511e7972443d0ca627d0097d9e7146111b203d1"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/charts/02_stage_profile_breakdown.png",
+      "bytes": 97913,
+      "sha256": "bb11a6413e35f5ab26fdc726549f360cb6632d8022f5dca2375639fa4b0055f7"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/charts/02_stage_profile_breakdown.svg",
+      "bytes": 101875,
+      "sha256": "ce322d9e2109057e9d6385106e08d4bf0e7c657e83a5676ba506ec75f4bf193c"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/charts/03_breakeven_inprocess_and_restart.png",
+      "bytes": 127367,
+      "sha256": "55e7f4e2358a099c3c3f70d3864582ed717469891b4063bfff3f0cff4e7136d1"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/charts/03_breakeven_inprocess_and_restart.svg",
+      "bytes": 96834,
+      "sha256": "9c0bb3e207f2ebcc8087353f985a2440e0108dd1d6e597c46c49e8265ab9dd37"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/charts/04_edit_frequency_breakeven.png",
+      "bytes": 116279,
+      "sha256": "c50550e3fb7e2d7d14efd2400626aae980fb6678779c9b30176457c55289cb43"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/charts/04_edit_frequency_breakeven.svg",
+      "bytes": 86065,
+      "sha256": "c463a245906ebf873230af95b0de8a7c57dfc361fe30bc2ba9810d22727e8fa8"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/after-attr01/by_phase.json",
+      "bytes": 73369,
+      "sha256": "c40b3c048ac2ab839edb3bb212946d6235a0777de59c9a678313887d291c6493"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/after-attr01/paired.json",
+      "bytes": 2984,
+      "sha256": "7c766aecb2356e816a3e72767c3b73294ba008c0a619e4df8d7f127bda795699"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/after-attr01/rows.jsonl",
+      "bytes": 515437,
+      "sha256": "1c17f44822940f37d0a822f4f1a7b48c3079d6036326f9357d922a5f4869428b"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/after-attr01/run.json",
+      "bytes": 10511,
+      "sha256": "5d6f846637fea8ecb76e1f34c6dd2def338f69fa017c8d9cede72d3d102633b8"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/after-attr01/summary.json",
+      "bytes": 2899,
+      "sha256": "960850858aca22bd418be7461fc95ba3a7f71617f24c042689875824bf1276cd"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/after-attr02/by_phase.json",
+      "bytes": 73368,
+      "sha256": "1b1fe6f03b72b6dfffbb32ffb54d2c09e6e77ec8fed676dcfbbebf6c8227ce98"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/after-attr02/paired.json",
+      "bytes": 2987,
+      "sha256": "f3dfef06fab2981746cfdaf772ed85a99b960a38025a344a5074da5a3105e486"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/after-attr02/rows.jsonl",
+      "bytes": 515459,
+      "sha256": "85103854e1d3cb99755e4c30a7ccddf7a59ed19d865baae90d713bf1e3a189a9"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/after-attr02/run.json",
+      "bytes": 10511,
+      "sha256": "cc405ad0659cd78f9c562b3b991796d373e24d0de144510b86a2313b17266637"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/after-attr02/summary.json",
+      "bytes": 2899,
+      "sha256": "242c2375a017ed40ea5fa5d6335dba298178e98eda991a9b8cc7711822b2d078"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/baseline-attr01/by_phase.json",
+      "bytes": 73370,
+      "sha256": "75ceeadd99f62b6cd55c04a2317c16407c86858be804c2e7c2c57e55259dd4ab"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/baseline-attr01/paired.json",
+      "bytes": 2879,
+      "sha256": "04decc8f3e173e1f6b6a45bc2104b4cfef5c9ffbdd95e1cf79e0d94612aa020b"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/baseline-attr01/rows.jsonl",
+      "bytes": 515423,
+      "sha256": "dfc315519d0abe6479f85cc1b8202dc840948f3286617fc3ed476763f6432139"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/baseline-attr01/run.json",
+      "bytes": 10403,
+      "sha256": "f6178e6c67fb33efe1ac80c21c97f901270816323fc13a820e6f29d2b84a847b"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/baseline-attr01/summary.json",
+      "bytes": 2899,
+      "sha256": "de142f24fe3f4783f2d654cbc30569110659643e753b09a936b45d1dcf4880bd"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/baseline-attr02/by_phase.json",
+      "bytes": 73372,
+      "sha256": "6657461b9f6aadb00893a10cfbea9e10335658ff2ea6d696fec7089b96e2221d"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/baseline-attr02/paired.json",
+      "bytes": 2941,
+      "sha256": "0772fd536ed82eb81f196e4f984ca596ebf0efab608bbcacc07fd0041c433867"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/baseline-attr02/rows.jsonl",
+      "bytes": 515428,
+      "sha256": "818565558e59e0b79bcea53f51b6cba806a4daaf37a8b08ef8cb979ebb24a3a4"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/baseline-attr02/run.json",
+      "bytes": 10403,
+      "sha256": "260be40f22cc841a788c247a70a06014a5558496ef46790f7310b0a5943c1214"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/baseline-attr02/summary.json",
+      "bytes": 2899,
+      "sha256": "94b4e79f44318bedaa7ad46106fc7651a054861e928543a4f59f81bb2d98051b"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/breakeven/meta.json",
+      "bytes": 202,
+      "sha256": "20f760bbe18fa2311eed9398ec460de8325c904a9bd1cf102c477b638061950b"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/breakeven/rows.jsonl",
+      "bytes": 129510,
+      "sha256": "f450df52dd51f4e6661dd4743330880efe16ec6c94e4937840e445d040105a07"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/mixed-after/run.json",
+      "bytes": 10111,
+      "sha256": "4273f0e6aca73de042a68cf14e8fa18c92b43b45d863ce07912aa764bb011390"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/data/mixed-after/summary.json",
+      "bytes": 1410,
+      "sha256": "4932803fb5ce5dc42144195d8d16bc28626605af7662527b1cec469cdc287570"
+    },
+    {
+      "path": "docs/benchmarks/m5.3.2/README.md",
+      "bytes": 16769,
+      "sha256": "482434299c38bf270f76482a2a31914ac5a53af4eaac2c48122dfd5eb204675f"
+    }
+  ]
+}

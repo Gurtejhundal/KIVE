@@ -25,6 +25,7 @@ Do **not** silently alter historical experimental data to hide defects listed he
 | **KI-16** | Critical | Fixed locally | Verifier | Python normalization could hide an ASCII rebind. v3 rejects unsupported identifier tokens in the proof closure and ignores v2 rows. |
 | **KI-17** | High | Future runs repaired | Grading | Wrong, stale, abstained and missing evidence were conflated. Old tool bodies are unavailable. |
 | **KI-18** | High | Future runs repaired | Experiment identity | Exclusive stage directories, observed runtime identity, shared guarded budget and per-attempt logs replace reusable M5.3 destinations. |
+| **KI-19** | Low (durability floor) | Measured in M5.3.2 | `crates/engine/src/store.rs` | `DELETE+FULL` NTFS fsyncs (`4.2–6.2 ms`/commit) keep `200L` SQLite slower than fresh (`+65.3/+70.5 ms` / 12 steps, `2.36×` at `100%` edits) |
 | **KI-15** | Low (historical source) | Missing | M0 finite model | Pre-migration 144-transition Python experiment source is absent from this repo |
 
 ---

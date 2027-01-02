@@ -18,7 +18,9 @@ Central index of every completed KIVE milestone report, raw measurement archive,
 | M5 Ollama Feasibility | [m5-ollama-pilot/REPORT.md](m5-ollama-pilot/REPORT.md) | Complete (CPU feasibility pilot) | Expand to multi-task break-even evaluation (M5.1) |
 | M5.1 Pilot | [m5.1-results.md](m5.1-results.md) · [m5.1/data/](m5.1/data/) · [charts/m5.1/](charts/m5.1/) | Initial evaluation complete (`500/500`) | Run focused realistic-config break-even evaluation (M5.2) |
 | M5.2 Break-Even | [m5.2-results.md](m5.2-results.md) · [m5.2/data/](m5.2/data/) · [charts/m5.2/](charts/m5.2/) | Initial evaluation complete (`499/500`) | Design compact model-facing evidence mode (M5.3) |
-| M5.3 Context Opt | [m5.3-results.md](m5.3-results.md) · [m5.3/data/](m5.3/data/) · [charts/m5.3/](charts/m5.3/) | Initial evaluation complete (`331/500`) | Test stronger models & pinned real repos (M5.4) |
+| M5.3 Context Opt | [m5.3-results.md](m5.3-results.md) · [m5.3/data/](m5.3/data/) · [charts/m5.3/](charts/m5.3/) | Initial evaluation archived (`331/500`) | Audit & repair verifier/grading (M5.3.1) |
+| M5.3.1 Corrections | [m5.3.1/README.md](m5.3.1/README.md) · [audit](m5.3.1/audit/KIVE-M5.3.1-audit.md) | Merged (PR #3, `69b5a0a`) | Investigate persistence overhead (M5.3.2) |
+| M5.3.2 Persistence | [m5.3.2/README.md](m5.3.2/README.md) · [data/](m5.3.2/data/) · [charts/](m5.3.2/charts/) | Complete locally (`m5.3.2-persistence-optimization`) | Review/merge before M5.4 |
 
 ---
 

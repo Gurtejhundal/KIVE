@@ -25,4 +25,6 @@ M5.3 reported 47.53% lower uncached prompt usage on five forced pairs with empty
 
 Use policy v3 throughout the proof closure. Unsupported binding or reference spellings invalidate fact admission in a participating module. Keep comments, literal contents and unrelated modules independent. New SQLite scopes ignore v2 entries without deleting them. A session owner can call `release_connection()` before Windows cache maintenance.
 
+In M5.3.2 (local branch `m5.3.2-persistence-optimization`, unpushed), `Strategy::Persistent` reuses `Session`'s bounded L1 `MemoryCache` only after verifying the SQLite `files.analysis` BLAKE3 checksum (`verify_analysis_checksum`), new empty scopes skip redundant `invalidate` CTEs, cold modules skip redundant `SELECT analysis`, and `TierCost::default().ewma_l2_write_ns` is calibrated to `8 ms` (`10 ms` threshold) while keeping `PRAGMA synchronous=FULL`, `schema.sql`, and `python-flat-v3` unchanged. [M5.3.2 results](docs/benchmarks/m5.3.2/README.md).
+
 Phase 1 is KIVE. Future Phase 2 (AI-native filesystem) and Phase 3 (file manager) are out of scope. See [ROADMAP.md](ROADMAP.md) and [STATUS.md](STATUS.md).
