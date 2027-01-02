@@ -22,13 +22,13 @@ pub(super) fn index<'a>(
     let (module, name) = target.rsplit_once('.').ok_or("expected module.name")?;
     snapshot.restricted.extend(view.restricted.clone());
     restricted_out.extend(view.restricted.clone());
-    let mut pending = vec![(module.to_owned(), name.to_owned())];
-    let mut queued = BTreeSet::from([(module.to_owned(), name.to_owned())]);
+    let mut pending = vec![(module.to_owned(), Some(name.to_owned()))];
+    let mut queued = BTreeSet::from([(module.to_owned(), Some(name.to_owned()))]);
     let mut analyses = BTreeMap::new();
     let mut parser = crate::parser()?;
     stats.changed_modules.clear();
     let mut remaining = MAX_VISITS;
-    while let Some((module, name)) = pending.pop() {
+    while let Some((module, opt_name)) = pending.pop() {
         remaining = remaining
             .checked_sub(1)
             .ok_or("dependency traversal limit exceeded")?;
@@ -82,15 +82,29 @@ pub(super) fn index<'a>(
         let Some((_, analysis)) = analyses.get(&module) else {
             continue;
         };
-        if !analysis.static_module {
+        if !analysis.static_module && !analysis.selective_eligible {
             continue;
         }
+        // Pull every top-level imported module into `touched` so import-side-effect
+        // checks and independent final validation cover them even when unused by `name`.
+        for imp in &analysis.imports_modules {
+            let imp_key = (imp.clone(), None);
+            if queued.insert(imp_key.clone()) {
+                if pending.len() >= remaining {
+                    return Err("dependency traversal limit exceeded".into());
+                }
+                pending.push(imp_key);
+            }
+        }
+        let Some(name) = opt_name else {
+            continue;
+        };
         let Some([binding]) = analysis.bindings.get(&name).map(Vec::as_slice) else {
             continue;
         };
         match &binding.kind {
             Kind::Import(other, target) => {
-                let key = (other.clone(), target.clone());
+                let key = (other.clone(), Some(target.clone()));
                 if queued.insert(key.clone()) {
                     if pending.len() >= remaining {
                         return Err("dependency traversal limit exceeded".into());
@@ -100,7 +114,7 @@ pub(super) fn index<'a>(
             }
             Kind::Assignment(Ok(expr)) => {
                 for (dep, _) in &expr.names {
-                    let key = (module.clone(), dep.clone());
+                    let key = (module.clone(), Some(dep.clone()));
                     if queued.insert(key.clone()) {
                         if pending.len() >= remaining {
                             return Err("dependency traversal limit exceeded".into());

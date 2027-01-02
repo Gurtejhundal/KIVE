@@ -6,7 +6,7 @@ use tempfile::tempdir;
 
 #[test]
 fn v4_policy_literals_docstrings_types_and_tuples() {
-    assert!(verifier_version().starts_with("python-flat-v4/"));
+    assert!(verifier_version().starts_with("python-flat-v5/"));
     let dir = tempdir().unwrap();
     let root = dir.path();
     fs::write(

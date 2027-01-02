@@ -17,6 +17,7 @@ pub fn path_policy(rel_path: &str) -> Option<&'static str> {
         .and_then(|s| s.to_str())
         .unwrap_or(&lower);
     if file_name == ".env"
+        || file_name == ".envrc"
         || (file_name.starts_with(".env.")
             && !matches!(file_name, ".env.example" | ".env.sample" | ".env.template"))
     {
@@ -34,6 +35,10 @@ pub fn path_policy(rel_path: &str) -> Option<&'static str> {
             | "credentials.py"
             | "service_account.json"
             | "service-account.json"
+            | "secrets.json"
+            | "secrets.yaml"
+            | "secrets.yml"
+            | "secrets.toml"
     ) {
         return Some("restricted_credential_file");
     }
@@ -68,7 +73,7 @@ fn has_private_key_block(text: &str) -> bool {
     let mut rest = text;
     while let Some(idx) = rest.find("-----BEGIN ") {
         let after = &rest[idx + "-----BEGIN ".len()..];
-        let window = &after[..after.len().min(48)];
+        let window = &after[..after.len().min(64)];
         if window.contains("PRIVATE KEY-----") || window.contains("PGP PRIVATE KEY BLOCK") {
             return true;
         }
@@ -174,86 +179,279 @@ fn is_secret_ident(ident: &str) -> bool {
         "password"
             | "passwd"
             | "secret"
+            | "secrets"
             | "secret_key"
             | "client_secret"
+            | "session_secret"
             | "api_key"
             | "apikey"
             | "access_token"
             | "auth_token"
             | "private_key"
+            | "private_key_pem"
+            | "access_key_id"
+            | "secret_access_key"
+            | "db_password"
+            | "client_token"
+            | "secret_token"
             | "credential"
             | "credentials"
     ) || lower.ends_with("_api_key")
         || lower.ends_with("_secret_key")
         || lower.ends_with("_access_token")
+        || lower.ends_with("_auth_token")
         || lower.ends_with("_private_key")
+        || lower.ends_with("_private_key_pem")
         || lower.ends_with("_password")
         || lower.ends_with("_client_secret")
+        || lower.ends_with("_session_secret")
+        || lower.ends_with("_secret_access_key")
+        || lower.ends_with("_access_key_id")
+}
+
+/// Strip Python string prefixes (`r`, `b`, `u`, `rb`, `br`, case-insensitive).
+/// Rejects `f` prefixes because f-strings contain runtime expressions.
+fn strip_str_prefix(s: &str) -> &str {
+    let b = s.as_bytes();
+    let mut i = 0;
+    while i < b.len() && i < 2 && matches!(b[i], b'r' | b'R' | b'b' | b'B' | b'u' | b'U') {
+        i += 1;
+    }
+    if i < b.len() && matches!(b[i], b'"' | b'\'') {
+        &s[i..]
+    } else {
+        s
+    }
+}
+
+/// Parse one escape-aware single- or triple-quoted Python literal starting at
+/// `s[0]`, returning `(decoded_inner, remaining_slice)`.
+fn parse_quoted_prefix(s: &str) -> Option<(String, &str)> {
+    let s = strip_str_prefix(s);
+    if s.starts_with("\"\"\"") || s.starts_with("'''") {
+        let delim = &s.as_bytes()[..3];
+        let rest = &s[3..];
+        let bytes = rest.as_bytes();
+        let mut i = 0;
+        while i + 3 <= bytes.len() {
+            if bytes[i] == b'\\' {
+                i += 1;
+                if let Some(ch) = rest.get(i..).and_then(|t| t.chars().next()) {
+                    i += ch.len_utf8();
+                } else {
+                    break;
+                }
+                continue;
+            }
+            if &bytes[i..i + 3] == delim {
+                return Some((rest[..i].to_owned(), &rest[i + 3..]));
+            }
+            if let Some(ch) = rest.get(i..).and_then(|t| t.chars().next()) {
+                i += ch.len_utf8();
+            } else {
+                break;
+            }
+        }
+        return None;
+    }
+    let quote = match s.as_bytes().first()? {
+        b'"' => b'"',
+        b'\'' => b'\'',
+        _ => return None,
+    };
+    let rest = &s[1..];
+    let bytes = rest.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
+            i += 1;
+            if let Some(ch) = rest.get(i..).and_then(|t| t.chars().next()) {
+                i += ch.len_utf8();
+            } else {
+                break;
+            }
+            continue;
+        }
+        if bytes[i] == quote {
+            return Some((rest[..i].to_owned(), &rest[i + 1..]));
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Extract concatenated literal string value from `rhs` (handles surrounding
+/// parens, triple-quoted multiline strings, prefixes, escaped quotes, and
+/// simple `"a" + "b"` literal concatenation).
+fn extract_secret_rhs(mut rhs: &str) -> Option<String> {
+    rhs = rhs.trim_start();
+    if let Some(stripped) = rhs.strip_prefix('(') {
+        rhs = stripped.trim_start();
+    }
+    let (mut acc, mut rem) = parse_quoted_prefix(rhs)?;
+    loop {
+        rem = rem.trim_start();
+        if let Some(after_plus) = rem.strip_prefix('+') {
+            let next = after_plus.trim_start();
+            if let Some((part, rest)) = parse_quoted_prefix(next) {
+                if acc.len().saturating_add(part.len()) <= 4096 {
+                    acc.push_str(&part);
+                }
+                rem = rest;
+                continue;
+            }
+        }
+        break;
+    }
+    Some(acc)
 }
 
 fn has_hardcoded_secret_assignment(text: &str) -> bool {
     let mut in_docstring: Option<&str> = None;
-    for raw_line in text.lines() {
+    let mut offset = 0usize;
+    while offset < text.len() {
+        let line_end = text[offset..]
+            .find('\n')
+            .map_or(text.len(), |rel| offset + rel);
+        let raw_line = text[offset..line_end].trim_end_matches('\r');
+        let next_offset = if line_end < text.len() {
+            line_end + 1
+        } else {
+            text.len()
+        };
         let line = raw_line.trim_start();
         if let Some(delim) = in_docstring {
             if line.contains(delim) {
                 in_docstring = None;
             }
+            offset = next_offset;
             continue;
         }
         if line.starts_with("\"\"\"") || line.starts_with("'''") {
             let delim = &line[..3];
-            let rest = &line[3..];
-            if !rest.contains(delim) {
+            if !line[3..].contains(delim) {
                 in_docstring = Some(delim);
             }
+            offset = next_offset;
             continue;
         }
-        if line.is_empty()
-            || line.starts_with('#')
-            || line.starts_with("def ")
-            || line.starts_with("async def ")
-            || line.starts_with("class ")
-        {
+        if line.is_empty() || line.starts_with('#') {
+            offset = next_offset;
             continue;
         }
-        let Some((lhs, rhs)) = line.split_once('=') else {
+        // Check non-empty secret default arguments (`def connect(password="s3cr3tValue!99"):`).
+        if line.starts_with("def ") || line.starts_with("async def ") {
+            if has_secret_default_arg(line) {
+                return true;
+            }
+            offset = next_offset;
+            continue;
+        }
+        if line.starts_with("class ") {
+            offset = next_offset;
+            continue;
+        }
+        // Check simple dict-literal entries like `{"password": "s3cr3tValue!99"}`.
+        if has_secret_dict_entry(line) {
+            return true;
+        }
+        let line_no_export = line.strip_prefix("export ").map_or(line, str::trim_start);
+        let Some(eq_rel) = line_no_export.find('=') else {
+            offset = next_offset;
             continue;
         };
+        let lhs = &line_no_export[..eq_rel];
+        let rhs_abs_start = offset
+            + (raw_line.len() - line.len())
+            + (line.len() - line_no_export.len())
+            + eq_rel
+            + 1;
+        let rhs = &text[rhs_abs_start..];
         if rhs.starts_with('=') {
+            offset = next_offset;
             continue;
         }
         let lhs_trim = lhs.trim_end();
-        if lhs_trim.ends_with(['!', '<', '>', ':', '+', '-', '*', '/', '|', '&', '^']) {
+        if lhs_trim.ends_with(['!', '<', '>', '+', '-', '*', '/', '|', '&', '^']) {
+            offset = next_offset;
             continue;
         }
-        // Only treat simple top-level/local assignment targets (not dict lookups or call kwargs inside defs).
-        if !lhs_trim
+        // Allow optional simple type annotation (`password: str = "..."`).
+        let target_lhs = lhs_trim
+            .split_once(':')
+            .map_or(lhs_trim, |(name, _ann)| name.trim_end());
+        if !target_lhs
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'.')
+            || target_lhs.is_empty()
         {
+            offset = next_offset;
             continue;
         }
-        let ident = lhs_trim.rsplit('.').next().unwrap_or(lhs_trim);
-        if !is_secret_ident(ident) {
+        let ident = target_lhs.rsplit('.').next().unwrap_or(target_lhs);
+        if is_secret_ident(ident) {
+            if let Some(val) = extract_secret_rhs(rhs) {
+                if is_secret_literal_value(ident, &val) {
+                    return true;
+                }
+            }
+        }
+        offset = next_offset;
+    }
+    false
+}
+
+fn has_secret_default_arg(line: &str) -> bool {
+    let mut rest = line;
+    while let Some(eq_idx) = rest.find('=') {
+        if rest[eq_idx + 1..].starts_with('=') {
+            rest = &rest[eq_idx + 2..];
             continue;
         }
-        let rhs_trim = rhs.trim_start();
-        let quote = if rhs_trim.starts_with('"') {
-            b'"'
-        } else if rhs_trim.starts_with('\'') {
-            b'\''
-        } else {
-            continue;
-        };
-        let inner_bytes = &rhs_trim.as_bytes()[1..];
-        let Some(end_idx) = inner_bytes.iter().position(|&c| c == quote) else {
-            continue;
-        };
-        let val = &rhs_trim[1..1 + end_idx];
-        if is_secret_literal_value(ident, val) {
-            return true;
+        let before = rest[..eq_idx].trim_end();
+        let before_no_ann = before
+            .rsplit_once(':')
+            .map_or(before, |(n, _)| n.trim_end());
+        let ident_start = before_no_ann
+            .rfind(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .map_or(0, |i| i + 1);
+        let ident = &before_no_ann[ident_start..];
+        let after = &rest[eq_idx + 1..];
+        if is_secret_ident(ident) {
+            if let Some(val) = extract_secret_rhs(after) {
+                if is_secret_literal_value(ident, &val) {
+                    return true;
+                }
+            }
         }
+        rest = after;
+    }
+    false
+}
+
+fn has_secret_dict_entry(line: &str) -> bool {
+    let mut rest = line;
+    while let Some(colon_idx) = rest.find(':') {
+        let before = rest[..colon_idx].trim_end();
+        let after = rest[colon_idx + 1..].trim_start();
+        if (before.ends_with('"') || before.ends_with('\''))
+            && (after.starts_with('"')
+                || after.starts_with('\'')
+                || strip_str_prefix(after) != after)
+        {
+            let q = before.as_bytes()[before.len() - 1];
+            if let Some(k_start) = before[..before.len() - 1].rfind(q as char) {
+                let key = &before[k_start + 1..before.len() - 1];
+                if is_secret_ident(key) {
+                    if let Some(val) = extract_secret_rhs(after) {
+                        if is_secret_literal_value(key, &val) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        rest = &rest[colon_idx + 1..];
     }
     false
 }
