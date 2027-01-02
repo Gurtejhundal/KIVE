@@ -36,6 +36,15 @@ def _sum_or_none(items: list[dict], key: str) -> int | None:
     return sum(int(v) for v in vals)
 
 
+def post_edit_stats(items):
+    eligible = [r for r in items if r.get("post_edit") and r.get("prior_observed")
+                and r["actual_status"] in ("verified", "source")]
+    stale = sum(r["stale_reuse"] for r in eligible)
+    return dict(answered_post_edit=len(eligible),
+                stale_answer_count=stale if all("post_edit" in r for r in items) else None,
+                stale_answer_rate=round(stale / len(eligible), 4) if eligible else None)
+
+
 def analyze(folder: Path, seed: int = 99123) -> dict:
     meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
     rows = [json.loads(line) for line in (folder / "raw.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -71,7 +80,7 @@ def analyze(folder: Path, seed: int = 99123) -> dict:
         e2e = sorted(float(r["end_to_end_ms"]) for r in items)
         ver = sorted(float(r["verification_ms"]) for r in items if r["verification_ms"] is not None)
         supported_n = sum(1 for r in items if r["supported"])
-        answered_post = sum(1 for r in items if r["actual_status"] in ("verified", "source"))
+        stale_stats = post_edit_stats(items)
         mean_def_wire = mean(r["tool_definition_bytes"] for r in items)
         mean_def_model = mean(r.get("model_facing_tool_def_bytes", r["tool_definition_bytes"]) for r in items)
         mean_resp_wire = mean(r["tool_response_bytes"] for r in items)
@@ -82,8 +91,7 @@ def analyze(folder: Path, seed: int = 99123) -> dict:
             "general_correct_rate": round(sum(1 for r in general if r["task_correct"]) / max(len(general), 1), 4),
             "provenance_correct_rate": round(sum(1 for r in prov if r["task_correct"]) / max(len(prov), 1), 4) if prov else None,
             "evidence_correct_rate": round(sum(1 for r in items if r["evidence_correct"]) / n, 4),
-            "stale_answer_count": sum(1 for r in items if r["stale_reuse"]),
-            "stale_answer_rate": round(sum(1 for r in items if r["stale_reuse"]) / max(answered_post, 1), 4),
+            **stale_stats,
             "abstention_rate": round(sum(1 for r in items if r["abstained"]) / n, 4),
             "coverage_supported_ratio": round(supported_n / n, 4),
             "median_e2e_ms": round(median(e2e), 3),
@@ -156,7 +164,8 @@ def analyze(folder: Path, seed: int = 99123) -> dict:
         "arms": arms,
         "paired_comparisons": comparisons,
     }
-    (folder / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    with (folder / "summary.json").open("x", encoding="utf-8") as stream:
+        stream.write(json.dumps(summary, indent=2) + "\n")
 
     lines = [
         "# M5 Offline Benchmark Summary (Mock Adapter Only)",
@@ -188,7 +197,8 @@ def analyze(folder: Path, seed: int = 99123) -> dict:
             f"src bytes diff `{c['mean_source_bytes_diff']}` CI `{c['source_bytes_ci95_clustered']}`; "
             f"parses diff `{c['mean_parses_diff']}` CI `{c['parses_ci95_clustered']}`"
         )
-    (folder / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    with (folder / "summary.md").open("x", encoding="utf-8") as stream:
+        stream.write("\n".join(lines) + "\n")
     return summary
 
 

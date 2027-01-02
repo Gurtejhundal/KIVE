@@ -46,3 +46,7 @@ jobs:
           python tests/mcp/adaptive.py --bin-dir target/release
           python benchmarks/m5/test_budget_safety.py
           python benchmarks/m5/test_review.py
+          python benchmarks/m53/test_corrections.py
+          python benchmarks/m53/mixed_edits.py --smoke
+          python benchmarks/m53/attribution.py --smoke
+          python benchmarks/m53/zero_llm_sweep.py

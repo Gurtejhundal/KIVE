@@ -1,5 +1,11 @@
 # KIVE changelog
 
+## M5.3.1 local changes
+
+- Enforce the flat identifier policy across participating modules and isolate v2 cache scopes.
+- Lengthen compact session identifiers, add explicit connection release and index Windows shadow candidates per observation.
+- Correct evidence, stale, routing, run identity and cache accounting. Add offline six-arm comparisons and [archive the independent audit and corrective validation](docs/benchmarks/m5.3.1/README.md).
+
 ## Unreleased
 
 - Migrated the existing Rust workspace into the engineering repository. The CLI executable is now `kive`. The original package names were `agent-contracts`, `agent-engine` and `knowledge`.

@@ -1,0 +1,35 @@
+test_audit_is_bound_to_current_fact (__main__.Corrections.test_audit_is_bound_to_current_fact) ... ok
+test_credit_and_unobserved_attempts (__main__.Corrections.test_credit_and_unobserved_attempts) ... ok
+test_depth_one_and_deeper_imports (__main__.Corrections.test_depth_one_and_deeper_imports) ... ok
+test_every_span_digest_source_and_location (__main__.Corrections.test_every_span_digest_source_and_location) ... ok
+test_historical_correction (__main__.Corrections.test_historical_correction) ... ok
+test_identity_lock_budget_and_failed_dispatch (__main__.Corrections.test_identity_lock_budget_and_failed_dispatch) ... ok
+test_prior_is_required_and_partial_stale_is_detected (__main__.Corrections.test_prior_is_required_and_partial_stale_is_detected) ... ok
+test_scripted_end_to_end_no_inference (__main__.Corrections.test_scripted_end_to_end_no_inference) ... usage: charts [-h] [--analysis ANALYSIS] [--sweep SWEEP] [--probe PROBE]
+              [--cache-probe CACHE_PROBE] [--targeted TARGETED] [--out OUT]
+charts: error: unrecognized arguments: <repo>\target\tmpgc42fwpo <repo>\target\tmpgc42fwpo\zero <repo>\target\tmpgc42fwpo\charts
+ERROR
+test_sweep_and_attribution_contracts (__main__.Corrections.test_sweep_and_attribution_contracts) ... ok
+test_unknown_requires_requested_symbol_and_reason (__main__.Corrections.test_unknown_requires_requested_symbol_and_reason) ... ok
+
+======================================================================
+ERROR: test_scripted_end_to_end_no_inference (__main__.Corrections.test_scripted_end_to_end_no_inference)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\benchmarks\m53\test_corrections.py", line 175, in test_scripted_end_to_end_no_inference
+    charts.main()
+  File "<repo>\benchmarks\m52\charts.py", line 71, in main
+    args = p.parse_args()
+           ^^^^^^^^^^^^^^
+  File "<user>\AppData\Local\Programs\Python\Python312\Lib\argparse.py", line 1900, in parse_args
+    self.error(msg)
+  File "<user>\AppData\Local\Programs\Python\Python312\Lib\argparse.py", line 2671, in error
+    self.exit(2, _('%(prog)s: error: %(message)s\n') % args)
+  File "<user>\AppData\Local\Programs\Python\Python312\Lib\argparse.py", line 2658, in exit
+    _sys.exit(status)
+SystemExit: 2
+
+----------------------------------------------------------------------
+Ran 10 tests in 21.988s
+
+FAILED (errors=1)

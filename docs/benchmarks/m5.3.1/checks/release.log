@@ -1,0 +1,4 @@
+   Compiling kive-core v0.1.0 (<repo>\crates\engine)
+   Compiling kive-cli v0.1.0 (<repo>\crates\cli)
+   Compiling kive-mcp v0.1.0 (<repo>\crates\mcp)
+    Finished `release` profile [optimized] target(s) in 31.27s

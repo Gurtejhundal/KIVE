@@ -1,8 +1,5 @@
-"""Isolated single-variable payload ablation study (A–H + baselines) for M5.3.
-
-Runs against the REAL local Ollama Qwen2.5-Coder 1.5B runtime (127.0.0.1:11439,
-OLLAMA_NO_CLOUD=1) BEFORE selecting the final Rust compact evidence format.
-Every single model call is counted in `target/m53-budget.json` (hard cap 500).
+"""Randomized local payload variants, including synthetic short handles.
+The experiment's M5.3.1 ledger covers chat attempts across both stages.
 """
 
 from __future__ import annotations
@@ -23,10 +20,9 @@ from stdio_client import KiveMcpSession
 import runner as r52
 import workloads as wl52
 
-BUDGET_PATH = REPO_ROOT / "target" / "m53-budget.json"
-OUT_DIR = REPO_ROOT / "target" / "m53-ablation"
-MAX_CALLS = 500
-MAX_MINUTES = 90.0
+from runs import model_stage, ledger_for, chat, preflight, write
+from grading import cache_credit
+import random
 
 
 def _build_variants(root: Path, db: Path) -> list[dict[str, Any]]:
@@ -70,14 +66,14 @@ def _build_variants(root: Path, db: Path) -> list[dict[str, Any]]:
             "id": "B_no_fingerprints",
             "category": "evidence_required",
             "label": "B: Drop BLAKE3 digests only",
-            "payload": {"status": "verified", "value": val, "ref": ref_full, "evidence": ev_no_digest},
+            "payload": {**full_inline, "evidence": ev_no_digest},
             "evidence_completeness": "source_and_spans_no_digest",
         },
         {
             "id": "C_short_ref_handle",
             "category": "evidence_required",
             "label": "C: Short handle r='1' only",
-            "payload": {"status": "verified", "value": val, "ref": "1", "evidence": ev_full},
+            "payload": {**full_inline, "ref": "1"},
             "evidence_completeness": "full_audit_via_session_handle",
         },
         {
@@ -165,10 +161,10 @@ def _build_variants(root: Path, db: Path) -> list[dict[str, Any]]:
 
 
 def main() -> None:
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    ledger = r52.BudgetLedger(BUDGET_PATH, MAX_CALLS, MAX_MINUTES)
     opts = {"temperature": 0, "seed": 20270503, "num_predict": 24, "num_ctx": 8192, "num_thread": 6}
-    print(f"M5.3 ablation starting at budget {ledger.calls_used}/{ledger.max_calls}", flush=True)
+    OUT_DIR, budget = model_stage("ablation", opts)
+    ledger = ledger_for(r52, OUT_DIR, budget)
+    print(f"M5.3.1 ablation starting at budget {ledger.calls_used}/{ledger.max_calls}", flush=True)
 
     with tempfile.TemporaryDirectory(dir=REPO_ROOT / "target") as td:
         root = Path(td) / "src"
@@ -176,20 +172,20 @@ def main() -> None:
         variants = _build_variants(root, db)
 
     rows = []
-    # Measure BASELINE prefix token count (1 call) + EACH variant COLD (unique prefix nonce
-    # so KV cache never masks true prompt_eval_duration!) + 1 exact correctness check
+    random.Random(opts["seed"]).shuffle(variants)
     sys_base = "You read Python verification tool output and answer with the exact integer session.TTL_SECONDS."
-    with r52.local_ollama_server():
+    with r52.local_ollama_server(OUT_DIR / "runtime.log"):
+        preflight(r52, OUT_DIR)
         r52._api("generate", {"model": r52.MODEL_NAME, "stream": False, "options": opts}, timeout=120)
         ledger.record_lifecycle()
 
-        # First call: baseline empty-payload measurement with a unique nonce
+        # First call: baseline empty-payload measurement
         base_msgs = [
             {"role": "system", "content": sys_base},
             {"role": "user", "content": "What is session.TTL_SECONDS?"},
         ]
-        ledger.record_chat_call()
-        rb = r52._api("chat", {"model": r52.MODEL_NAME, "stream": False, "messages": base_msgs, "options": {**opts, "num_predict": 1}})
+        rb = chat(r52, ledger, {"model": r52.MODEL_NAME, "stream": False, "messages": base_msgs, "options": {**opts, "num_predict": 1}})
+        write(OUT_DIR / "baseline.json", dict(prompt=rb["prompt_eval_count"], credit=cache_credit(rb)))
         base_ptok = int(rb["prompt_eval_count"])
         print(f"Base prompt tokens (no tool payload): {base_ptok}", flush=True)
 
@@ -200,11 +196,6 @@ def main() -> None:
             else:
                 body_text = json.dumps(v["payload"], separators=(",", ":"), ensure_ascii=False)
                 pbytes = len(body_text.encode("utf-8"))
-            # Put a tiny unique marker ONLY in user tag? Better: do NOT change prefix length!
-            # Use identical prefix structure AND measure delta from base_ptok AND run
-            # a clean cold prefix cache flush? Wait: prompt_eval_count is exact regardless of
-            # KV cache! For cold prompt_eval_duration, alternate a 1-token nonce before payload?
-            # Even better: test cache eviction via `raw: false` + measure `prompt_eval_cached_count`!
             msgs = [
                 {"role": "system", "content": sys_base},
                 {"role": "user", "content": f"What is session.TTL_SECONDS?\n{body_text}"},
@@ -216,12 +207,11 @@ def main() -> None:
                 "required": ["value"],
                 "additionalProperties": False,
             }
-            ledger.record_chat_call()
             t0 = time.perf_counter()
-            r = r52._api("chat", {"model": r52.MODEL_NAME, "stream": False, "messages": msgs, "format": schema, "options": opts})
+            r = chat(r52, ledger, {"model": r52.MODEL_NAME, "stream": False, "messages": msgs, "format": schema, "options": opts})
             wall_ms = (time.perf_counter() - t0) * 1000.0
-            p_cnt = int(r.get("prompt_eval_count") or 0)
-            c_cnt = int(r.get("prompt_eval_cached_count") or 0)
+            p_cnt = int(r["prompt_eval_count"])
+            c_cnt = cache_credit(r)
             g_cnt = int(r.get("eval_count") or 0)
             try:
                 ans = json.loads(r["message"]["content"]).get("value")
@@ -235,20 +225,23 @@ def main() -> None:
                 "evidence_completeness": v["evidence_completeness"],
                 "prompt_eval_count": p_cnt,
                 "prompt_eval_cached_count": c_cnt,
-                "uncached_prompt_tokens": p_cnt - c_cnt,
+                "uncached_prompt_tokens": p_cnt - c_cnt if c_cnt is not None else None,
+                "first_turn_cached_tokens": c_cnt, "order": idx,
                 "delta_tokens_over_base": p_cnt - base_ptok,
                 "eval_count": g_cnt,
                 "prompt_eval_duration_ms": round((r.get("prompt_eval_duration") or 0) / 1e6, 2),
                 "eval_duration_ms": round((r.get("eval_duration") or 0) / 1e6, 2),
                 "wall_ms": round(wall_ms, 2),
                 "model_answer": ans,
-                "correct": ans == 1800,
+                "correct": type(ans) is int and ans == 1800 and r.get("done_reason") == "stop",
                 "sample_payload": body_text[:300],
             }
+            with (OUT_DIR / "variants.jsonl").open("a", encoding="utf8") as sink:
+                sink.write(json.dumps(row)+"\n")
             rows.append(row)
             print(
                 f"[{ledger.calls_used}/{ledger.max_calls}] {v['id']:26s} | {pbytes:5d}B | "
-                f"ptok={p_cnt:4d} (+{p_cnt-base_ptok:4d}) cached={c_cnt:3d} uncached={p_cnt-c_cnt:4d} "
+                f"ptok={p_cnt:4d} (+{p_cnt-base_ptok:4d}) cached={c_cnt} "
                 f"pe_ms={row['prompt_eval_duration_ms']:8.1f} ok={row['correct']} ans={ans}",
                 flush=True,
             )
@@ -264,7 +257,7 @@ def main() -> None:
         "note": "Measured via real Ollama Qwen2.5-Coder 1.5B /api/chat. Not bytes/4 estimates. KV cache hits reported explicitly via prompt_eval_cached_count.",
         "rows": rows,
     }
-    (OUT_DIR / "ablation.json").write_text(json.dumps(out_json, indent=2) + "\n", encoding="utf-8")
+    write(OUT_DIR / "ablation.json", out_json)
     print(f"Ablation done: {len(rows)} variants, budget={ledger.calls_used}/{ledger.max_calls}", flush=True)
 
 

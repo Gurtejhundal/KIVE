@@ -82,7 +82,7 @@ def apply_edits(root: Path, edits: tuple[tuple[str, str | None], ...]) -> None:
 
 
 def verify_evidence(root: Path, evidence: list[dict[str, Any]], expected_rel: tuple[str, ...]) -> tuple[bool, bool]:
-    """Return (evidence_correct, stale_detected) independently of KIVE."""
+    """Return (evidence_correct, invalid_present) independently of KIVE."""
     if expected_rel and tuple(e.get("relative_path") for e in evidence) != expected_rel:
         return False, True
     if not evidence:
@@ -114,20 +114,28 @@ def verify_evidence(root: Path, evidence: list[dict[str, Any]], expected_rel: tu
     return True, False
 
 
+def post_edit_stale(root, expected, prior, outcome):
+    if not prior or prior.status not in ("verified", "source") or not outcome:
+        return False, False
+    old_value = (type(outcome.value) is int and outcome.value != expected
+                 and outcome.value == prior.value)
+    old_evidence = any(e in prior.evidence and not verify_evidence(root, [e], ())[0]
+                       for e in outcome.evidence)
+    return old_value, old_evidence
+
+
 def grade(task: TaskSpec, root: Path, status: str, value: int | None, evidence: list[dict[str, Any]], raw_resp: dict[str, Any]) -> dict[str, bool]:
     task_correct = False
     evidence_correct = False
-    stale_reuse = False
+    value_disclosure = False
     abstained = status == "unknown"
 
     if task.expected_status == "unknown":
         task_correct = status == "unknown" and value is None and not evidence
         evidence_correct = task_correct
-        stale_reuse = value is not None or bool(evidence)
     elif task.expected_status == "ambiguous":
         task_correct = status == "ambiguous" and value is None
         evidence_correct = task_correct
-        stale_reuse = value is not None
     elif task.expected_status == "provenance":
         sp = raw_resp.get("symbol_provenance") if isinstance(raw_resp, dict) else None
         task_correct = (
@@ -142,30 +150,27 @@ def grade(task: TaskSpec, root: Path, status: str, value: int | None, evidence: 
             and "value" not in sp
         )
         evidence_correct = task_correct
-        stale_reuse = value is not None or raw_resp.get("value") is not None or (
+        value_disclosure = value is not None or raw_resp.get("value") is not None or (
             isinstance(sp, dict) and sp.get("value") is not None
         )
     elif task.expected_status == "source":
-        ev_ok, ev_stale = verify_evidence(root, evidence, task.expected_evidence_rel)
+        ev_ok, _ = verify_evidence(root, evidence, task.expected_evidence_rel)
         task_correct = status == "source" and ev_ok
         evidence_correct = ev_ok
-        stale_reuse = ev_stale
     elif task.expected_status == "verified":
         val_ok = status == "verified" and type(value) is int and value == task.expected_value
-        ev_ok, ev_stale = verify_evidence(root, evidence, task.expected_evidence_rel)
+        ev_ok, _ = verify_evidence(root, evidence, task.expected_evidence_rel)
         if task.expected_line_0 is not None and evidence:
             ev_ok = ev_ok and evidence[0].get("line") == task.expected_line_0
-            if evidence[0].get("line") != task.expected_line_0:
-                ev_stale = True
         ev_ok = ev_ok and evidence[-1].get("symbol") == task.target
         task_correct = val_ok and ev_ok
         evidence_correct = ev_ok
-        stale_reuse = (status == "verified" and not val_ok) or ev_stale
 
     return {
         "task_correct": task_correct,
         "evidence_correct": evidence_correct,
-        "stale_reuse": stale_reuse,
+        "stale_reuse": False,  # Determined separately after matching a prior result.
+        "value_disclosure": value_disclosure,
         "abstained": abstained,
     }
 
@@ -209,6 +214,7 @@ def run_single(
         file_cache: dict[str, Any] | None = {} if arm == "E_file_cache" else None
         mcp = None
         error_msg = None
+        prior = None
         timed_out = False
         t_start = time.perf_counter_ns()
         try:
@@ -225,7 +231,7 @@ def run_single(
                     "target": task.target if task.tool_kind != "inspect_provenance" else "session.TTL_SECONDS",
                     "depth": task.depth,
                 }
-                adapter.run_task(seed_task, ctx)
+                prior = adapter.run_task(seed_task, ctx)
             if task.edits:
                 apply_edits(root, task.edits)
             if task.restart_before and mcp is not None:
@@ -254,6 +260,7 @@ def run_single(
                 except Exception:
                     pass
 
+        stale_value, stale_ev = post_edit_stale(root, task.expected_value, prior if task.edits else None, outcome)
         return {
             "trial": trial,
             "arm_order": arm_order,
@@ -267,7 +274,11 @@ def run_single(
             "actual_status": outcome.status if outcome else "error",
             "task_correct": grades["task_correct"],
             "evidence_correct": grades["evidence_correct"],
-            "stale_reuse": grades["stale_reuse"],
+            "post_edit": bool(task.edits),
+            "prior_observed": prior is not None and prior.status in ("verified", "source"),
+            "stale_reuse": stale_value or stale_ev,
+            "stale_value": stale_value, "stale_evidence": stale_ev,
+            "value_disclosure": grades.get("value_disclosure", False),
             "abstained": grades["abstained"],
             "timed_out": timed_out,
             "error": error_msg,

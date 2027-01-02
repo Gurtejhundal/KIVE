@@ -1,0 +1,31 @@
+Checked 30 distinct M5.2 fixtures; failures=0
+  B01_L200_ev              lines= 200 cfgB=  5857 line0=33   kive=verified payB=  818 ms=  9.47 ok=True
+  B03_L100_ev              lines= 100 cfgB=  2892 line0=21   kive=verified payB=  818 ms= 19.22 ok=True
+  B04_L500_ev              lines= 500 cfgB= 14756 line0=320  kive=verified payB=  822 ms= 28.33 ok=True
+  B05_L1000_ev             lines=1000 cfgB= 29585 line0=370  kive=verified payB=  824 ms= 23.99 ok=True
+  B06_L2000_ev             lines=2000 cfgB= 59242 line0=759  kive=verified payB=  824 ms= 42.26 ok=True
+  B07_L50_ev               lines=  50 cfgB=  1411 line0=20   kive=verified payB=  818 ms= 17.78 ok=True
+  B08_L10_ev               lines=  10 cfgB=   269 line0=3    kive=verified payB=  812 ms=  6.35 ok=True
+  B15_depth1               lines=  12 cfgB=   321 line0=9    kive=verified payB=  726 ms=  6.69 ok=True
+  B16_depth3               lines=  12 cfgB=   321 line0=7    kive=verified payB= 1589 ms= 10.09 ok=True
+  B17_depth5               lines=  12 cfgB=   321 line0=10   kive=verified payB= 2455 ms= 11.52 ok=True
+  B18_depth10              lines=  12 cfgB=   321 line0=3    kive=verified payB= 4609 ms= 19.58 ok=True
+  B19_rep_cold             lines= 200 cfgB=  5857 line0=143  kive=verified payB=  822 ms= 23.60 ok=True
+  B23_edit_relevant        lines= 200 cfgB=  5857 line0=58   kive=verified payB=  820 ms= 16.15 ok=True
+  B24_edit_unrelated       lines= 200 cfgB=  5857 line0=97   kive=verified payB=  820 ms= 15.41 ok=True
+  B25_edit_comment         lines= 200 cfgB=  5857 line0=35   kive=verified payB=  818 ms=  6.15 ok=True
+  B26_edit_equal_expr      lines= 200 cfgB=  5857 line0=104  kive=verified payB=  827 ms= 23.23 ok=True
+  B27_edit_import_switch   lines= 200 cfgB=  5857 line0=1    kive=verified payB=  813 ms= 10.32 ok=True
+  B28_edit_delete          lines= 200 cfgB=  5857 line0=None kive=unknown  payB=   68 ms=  3.90 ok=True
+  B29_edit_restore         lines= 200 cfgB=  5857 line0=116  kive=verified payB=  822 ms=  7.75 ok=True
+  B30_unsupported_getenv   lines= 200 cfgB=  5857 line0=None kive=unknown  payB=   79 ms= 16.33 ok=True
+  B31_blind_200L           lines= 200 cfgB=  5862 line0=115  kive=verified payB=  890 ms= 23.95 ok=True
+  B32_blind_500L_edit      lines= 500 cfgB= 14759 line0=349  kive=verified payB=  893 ms= 34.39 ok=True
+  B33_L200_ev_s2           lines= 200 cfgB=  5857 line0=73   kive=verified payB=  820 ms=  6.38 ok=True
+  B34_L500_ev_s2           lines= 500 cfgB= 14756 line0=375  kive=verified payB=  824 ms= 23.16 ok=True
+  B35_L1000_ev_s2          lines=1000 cfgB= 29585 line0=756  kive=verified payB=  824 ms= 22.36 ok=True
+  B36_L2000_ev_s2          lines=2000 cfgB= 59242 line0=883  kive=verified payB=  824 ms= 32.95 ok=True
+  B37_L200_ev_s3           lines= 200 cfgB=  5857 line0=58   kive=verified payB=  820 ms=  6.04 ok=True
+  B38_L500_ev_s3           lines= 500 cfgB= 14756 line0=146  kive=verified payB=  822 ms= 19.19 ok=True
+  B39_L1000_ev_s3          lines=1000 cfgB= 29585 line0=258  kive=verified payB=  822 ms= 24.30 ok=True
+  B40_L2000_ev_s3          lines=2000 cfgB= 59242 line0=581  kive=verified payB=  824 ms= 34.90 ok=True

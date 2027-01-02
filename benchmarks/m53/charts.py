@@ -1,6 +1,6 @@
 """Generate 15 minimalist white/black/gray/dark-crimson research charts for M5.3.
 
-Every chart is derived programmatically from archived JSON/JSONL data with
+Every chart is derived programmatically from run-local JSON data with
 explicit units, sample sizes, and experiment-type labels (LLM vs zero-LLM).
 """
 
@@ -57,13 +57,19 @@ def _save(fig: plt.Figure, out_dir: Path, name: str) -> None:
 
 
 def main() -> None:
-    out_dir = REPO_ROOT / "docs" / "benchmarks" / "charts" / "m5.3"
-    out_dir.mkdir(parents=True, exist_ok=True)
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("model", type=Path)
+    parser.add_argument("zero", type=Path)
+    parser.add_argument("out", type=Path)
+    args = parser.parse_args()
+    out_dir = args.out
+    out_dir.mkdir(parents=True, exist_ok=False)
     _style()
 
-    ab = json.loads((REPO_ROOT / "target" / "m53-ablation" / "ablation.json").read_text(encoding="utf-8"))
-    sw = json.loads((REPO_ROOT / "target" / "m53-zero-llm" / "sweep.json").read_text(encoding="utf-8"))
-    an = json.loads((REPO_ROOT / "target" / "m53-analysis.json").read_text(encoding="utf-8"))
+    ab = json.loads((args.model / "ablation" / "ablation.json").read_text(encoding="utf-8"))
+    sw = json.loads((args.zero / "sweep.json").read_text(encoding="utf-8"))
+    an = json.loads((args.model / "ollama" / "analysis.json").read_text(encoding="utf-8"))
 
     c200 = an["suites"]["continuity_200L"]
     ref200 = an["suites"].get("ref_200L", {})
@@ -163,9 +169,9 @@ def main() -> None:
     ax.barh(yr, dv, color=bc, height=0.64)
     ax.set_yticks(yr, [r["label"] for r in ab_rows], fontsize=8)
     ax.invert_yaxis()
-    ax.set_xlabel("Actual prompt_eval_count delta above 37-token base (Ollama 1.5B)")
-    ax.set_title("Single-Variable Payload Ablation Study (n=14, All 14/14 Correct)")
-    ax.set_xlim(0, max(dv) * 1.16)
+    ax.set_xlabel("Prompt tokens above measured baseline (Ollama 1.5B)")
+    ax.set_title(f"Payload variants ({sum(r['correct'] for r in ab_rows)}/{len(ab_rows)} correct)")
+    ax.set_xlim(min(0, min(dv) * 1.16), max(1, max(dv) * 1.16))
     for i, v in enumerate(dv):
         ax.text(v + max(dv) * 0.012, i, f"+{v} tok ({ab_rows[i]['payload_bytes']}B)", va="center", ha="left", fontsize=7.2)
     _save(fig, out_dir, "04_metadata_ablation")
@@ -180,7 +186,7 @@ def main() -> None:
         ax.annotate(r["id"].replace("_combined_", "_"), (r["payload_bytes"], r["delta_tokens_over_base"]), xytext=(6, 4), textcoords="offset points", fontsize=7.2)
     ax.set_xlabel("Serialized payload bytes")
     ax.set_ylabel("Measured delta tokens (Ollama 1.5B)")
-    ax.set_title("Bytes vs Actual Qwen2.5-Coder Token Cost (Hex Digest Explosion)")
+    ax.set_title("Payload bytes and measured prompt tokens")
     _save(fig, out_dir, "05_evidence_serialization_overhead")
 
     # 06. Response bytes vs source length (zero-LLM 10..5000 lines)
@@ -189,11 +195,11 @@ def main() -> None:
     fig, ax = plt.subplots(figsize=(8.6, 4.3))
     for k, lbl, col, ls, mk in [
         ("A_native_full_bytes", "Native Full File", BLACK, "-", "o"),
-        ("full_ev_cold_bytes", "KIVE Inline Full", DARK_GRAY, ":", "^"),
+        ("full_ev_initial_bytes", "KIVE Inline Full", DARK_GRAY, ":", "^"),
         ("B2_native_opt_digest_bytes", "Locate Sym (digest)", GRAY, "--", "s"),
         ("B_native_opt_nodigest_bytes", "Locate Sym (no dig)", DARK_GRAY, "-.", "d"),
-        ("compact_src_ev_cold_bytes", "KIVE Compact+Src", CRIMSON_SOFT, "--", "P"),
-        ("compact_ev_cold_bytes", "KIVE Compact [p,l]", CRIMSON, "-", "s"),
+        ("compact_src_ev_initial_bytes", "KIVE Compact+Src", CRIMSON_SOFT, "--", "P"),
+        ("compact_ev_initial_bytes", "KIVE Compact [p,l]", CRIMSON, "-", "s"),
         ("compact_ans_bytes", "KIVE Compact Ans", BLACK, ":", "v"),
     ]:
         ax.plot(xs, [r[k] for r in sz], label=lbl, color=col, linestyle=ls, marker=mk, linewidth=1.8, markersize=5)
@@ -236,17 +242,17 @@ def main() -> None:
     ax.legend(fontsize=7.8)
     _save(fig, out_dir, "08_depth_vs_response_size")
 
-    # 09. Cold vs warm cache performance (repeat_session, real Ollama)
+    # 09. Initial vs repeat cache performance (repeat_session, real Ollama)
     rs = an["repeat_by_step"]
-    if rs.get("cold") and rs.get("warm"):
-        steps = ["cold", "warm", "edit_45", "restart"]
+    if rs.get("initial") and rs.get("repeat"):
+        steps = ["initial", "repeat", "edit_45", "restart"]
         fig, axes = plt.subplots(1, 2, figsize=(11.2, 4.1))
         for arm, lbl, col, ls, mk in [
             ("B_native_opt_nodigest", "Locate (no dig)", BLACK, "-", "o"),
             ("C_kive_inline_full", "KIVE Inline Full", GRAY, "--", "^"),
             ("E_kive_compact", "KIVE Compact [p,l]", CRIMSON, "-", "s"),
         ]:
-            if arm not in rs["cold"]:
+            if arm not in rs["initial"]:
                 continue
             ys_u = [rs[s][arm]["uncached_mean"] for s in steps]
             ys_t = [rs[s][arm]["e2e_ms_mean"] / 1000.0 for s in steps]
@@ -258,8 +264,8 @@ def main() -> None:
         axes[0].set_ylabel("Mean uncached prompt tokens")
         axes[0].set_title("Session Steps (n=2/arm): Uncached Tokens")
         axes[1].set_ylabel("Mean E2E latency (seconds)")
-        axes[1].set_title("Session Steps: Latency (*Ollama KV stays warm)")
-        _save(fig, out_dir, "09_cold_vs_warm_cache")
+        axes[1].set_title("Session Steps: Latency")
+        _save(fig, out_dir, "09_initial_vs_repeat_cache")
 
         # 10. Repeated-session cumulative uncached tokens
         fig, ax = plt.subplots(figsize=(8.0, 4.1))
@@ -268,7 +274,7 @@ def main() -> None:
             ("C_kive_inline_full", "KIVE Inline Full", GRAY, "--", "^"),
             ("E_kive_compact", "KIVE Compact [p,l]", CRIMSON, "-", "s"),
         ]:
-            if arm not in rs["cold"]:
+            if arm not in rs["initial"]:
                 continue
             cum = np.cumsum([rs[s][arm]["uncached_mean"] for s in steps])
             ax.plot(range(4), cum, label=lbl, color=col, linestyle=ls, marker=mk, linewidth=2.0)
@@ -286,7 +292,7 @@ def main() -> None:
     axes[0].set_xticks(range(len(ctrl_arms)), [labels[a] for a in ctrl_arms], fontsize=8)
     axes[0].set_ylim(0, 118)
     axes[0].set_ylabel("Task accuracy (%)")
-    axes[0].set_title("Controlled 200L Accuracy (n=5/arm, 0 Stale)")
+    axes[0].set_title("Controlled 200L Accuracy (n=5/arm)")
     for i, a_ in enumerate(ctrl_arms):
         axes[0].text(i, 100 * c200[a_]["accuracy"] + 2, f"{100*c200[a_]['accuracy']:.0f}%", ha="center", fontsize=8)
     if auto:
@@ -303,7 +309,7 @@ def main() -> None:
     # 12. Failure classification (autonomous experiment)
     if auto:
         aa = list(auto.keys())
-        mkeys = [("ok", "Correct"), ("stale", "Stale"), ("loop_fail", "Loop Fail"), ("tool_fail", "Tool/Limit Fail")]
+        mkeys = [("ok", "Correct"), ("wrong", "Incorrect"), ("loop_fail", "Loop abort"), ("tool_fail", "Error"), ("limit", "Turn limit")]
         fig, ax = plt.subplots(figsize=(8.2, 4.1))
         xi = np.arange(len(mkeys))
         w = 0.25
@@ -348,7 +354,7 @@ def main() -> None:
     ev_s = [c200[a]["eval_ms_mean"] / 1000.0 for a in core5]
     ax.bar(xi, pe_s, color=CRIMSON, width=0.58, label="Model prompt_eval")
     ax.bar(xi, ev_s, bottom=pe_s, color=BLACK, width=0.58, label="Model token generation")
-    ax.bar(xi, eng_s, bottom=[a_ + b_ for a_, b_ in zip(pe_s, ev_s)], color=GRAY, width=0.58, label="Engine / tool time (<0.02s)")
+    ax.bar(xi, eng_s, bottom=[a_ + b_ for a_, b_ in zip(pe_s, ev_s)], color=GRAY, width=0.58, label="Client tool time")
     ax.set_xticks(xi, [labels[a] for a in core5])
     ax.set_ylabel("Mean time (seconds)")
     ax.set_title("Time Breakdown: Prompt Eval vs Generation vs Engine (200L)")
@@ -359,18 +365,21 @@ def main() -> None:
     fig, axes = plt.subplots(1, 2, figsize=(11.2, 4.2))
     upc = [c200[a]["uncached_per_correct"] for a in core5]
     spc = [c200[a]["sec_per_correct"] for a in core5]
+    # Leave zero-success arms undefined and label them explicitly.
+    upc = [np.nan if v is None else v for v in upc]
+    spc = [np.nan if v is None else v for v in spc]
     axes[0].bar(xi, upc, color=cols, width=0.58)
     axes[0].set_xticks(xi, [labels[a] for a in core5])
     axes[0].set_ylabel("Uncached prompt tokens / correct task")
-    axes[0].set_title("Uncached Tokens per Correct Task (200L, 100% ok)")
+    axes[0].set_title("Uncached Tokens per Correct Task (200L)")
     for i, v in enumerate(upc):
-        axes[0].text(i, v + max(upc) * 0.025, f"{v:.0f}", ha="center", va="bottom", fontsize=8)
+        axes[0].text(i, v * 1.025 if np.isfinite(v) else 0, f"{v:.0f}" if np.isfinite(v) else "N/A", ha="center", va="bottom", fontsize=8)
     axes[1].bar(xi, spc, color=cols, width=0.58)
     axes[1].set_xticks(xi, [labels[a] for a in core5])
     axes[1].set_ylabel("Seconds / correct task (no monetary cost)")
-    axes[1].set_title("Seconds per Correct Task (200L, 100% ok)")
+    axes[1].set_title("Seconds per Correct Task (200L)")
     for i, v in enumerate(spc):
-        axes[1].text(i, v + max(spc) * 0.025, f"{v:.2f}s", ha="center", va="bottom", fontsize=8)
+        axes[1].text(i, v * 1.025 if np.isfinite(v) else 0, f"{v:.2f}s" if np.isfinite(v) else "N/A", ha="center", va="bottom", fontsize=8)
     _save(fig, out_dir, "15_performance_per_correct_task")
 
     (out_dir / "chart_data.json").write_text(json.dumps(chart_data, indent=2) + "\n", encoding="utf-8")

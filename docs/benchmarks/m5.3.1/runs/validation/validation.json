@@ -1,0 +1,89 @@
+{
+  "sha": "e6105ab82733374652b9f99e58aff403e57ae941",
+  "python": "3.12.6 (tags/v3.12.6:a4a2d2b, Sep  6 2024, 20:11:23) [MSC v.1940 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "cpus": 4,
+  "binary_sha256": "255670de26690290586e28878d4d4ccb085902549bfbe788f6b881e771ba27bc",
+  "runs": [
+    {
+      "log": "check_01.log",
+      "command": "tests/mcp/independent_client.py --bin-dir target/release",
+      "rc": 0
+    },
+    {
+      "log": "check_02.log",
+      "command": "tests/mcp/independent_client.py --scoped --bin-dir target/release",
+      "rc": 0
+    },
+    {
+      "log": "check_03.log",
+      "command": "tests/mcp/audit_client.py --bin-dir target/release",
+      "rc": 0
+    },
+    {
+      "log": "check_04.log",
+      "command": "tests/mcp/audit_client.py --scoped --metrics --bin-dir target/release",
+      "rc": 0
+    },
+    {
+      "log": "check_05.log",
+      "command": "tests/mcp/audit_client.py --scoped --strategy persistent --metrics --bin-dir target/release",
+      "rc": 0
+    },
+    {
+      "log": "check_06.log",
+      "command": "tests/mcp/audit_client.py --compact --bin-dir target/release",
+      "rc": 0
+    },
+    {
+      "log": "check_07.log",
+      "command": "tests/mcp/demo.py --bin-dir target/release",
+      "rc": 0
+    },
+    {
+      "log": "check_08.log",
+      "command": "tests/mcp/adaptive.py --bin-dir target/release",
+      "rc": 0
+    },
+    {
+      "log": "check_09.log",
+      "command": "benchmarks/m5/test_budget_safety.py",
+      "rc": 0
+    },
+    {
+      "log": "check_10.log",
+      "command": "benchmarks/m5/test_review.py",
+      "rc": 0
+    },
+    {
+      "log": "check_11.log",
+      "command": "benchmarks/m53/zero_llm_sweep.py --out target/m531/zero01",
+      "rc": 0
+    },
+    {
+      "log": "check_12.log",
+      "command": "benchmarks/m52/verify_fixtures.py --out target/m531/fixtures.json",
+      "rc": 0
+    },
+    {
+      "log": "check_13.log",
+      "command": "benchmarks/m52/realistic_sweep.py --out target/m531/realistic.json",
+      "rc": 0
+    },
+    {
+      "log": "check_14.log",
+      "command": "benchmarks/m5/runner.py --out target/m531/validation/mock --trials 3 --seed 20270101",
+      "rc": 0
+    },
+    {
+      "log": "check_15.log",
+      "command": "benchmarks/m5/analyze.py target/m531/validation/mock",
+      "rc": 0
+    },
+    {
+      "log": "check_16.log",
+      "command": "benchmarks/m51/engine_sweep.py --out target/m531/m51",
+      "rc": 0
+    }
+  ]
+}

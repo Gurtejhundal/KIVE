@@ -2,7 +2,7 @@
 
 Compares 8 arms/variants:
 - A_native_full (read_file)
-- B_native_opt_nodigest (locate_symbol without BLAKE3 digest — apples-to-apples)
+- B_native_opt_nodigest (locate_symbol digest omitted from the returned payload)
 - B2_native_opt_digest (locate_symbol with digest — M5.2 baseline)
 - C_kive_minimal_inline (--evidence-mode full, e=true)
 - D_kive_minimal_progressive (--evidence-mode full, op=f then op=e)
@@ -10,7 +10,7 @@ Compares 8 arms/variants:
 - F_kive_compact_ans (--evidence-mode compact, e=false -> value + short handle)
 - G_kive_compact_source (--evidence-mode compact-source, e=true -> [path,line,src])
 Also captures live JSON examples (full vs compact vs compact-source vs op=a audit)
-and tests cold/warm/repeat/edit/unrelated/restart/equal-value/evidence/unsupported/missing.
+and tests initial/repeat/edit/unrelated/restart/equal-value/evidence/unsupported/missing.
 """
 
 from __future__ import annotations
@@ -32,8 +32,8 @@ from stdio_client import KiveMcpSession
 import runner as r52
 import workloads as wl52
 
-BINARY = REPO_ROOT / "target" / "release" / "kive-mcp.exe"
-OUT_DIR = REPO_ROOT / "target" / "m53-zero-llm"
+from grading import proof, identical, render
+from runs import BINARY, arguments, new_run, write
 
 SOURCE_SIZES = (10, 50, 100, 200, 500, 1000, 2000, 5000)
 DEP_DEPTHS = (1, 2, 3, 5, 10, 20)
@@ -88,7 +88,8 @@ def _measure_size(lines: int) -> dict[str, Any]:
         row["B_native_opt_nodigest_bytes"] = len(json.dumps(l1_nd, separators=(",", ":")).encode()) + len(json.dumps(l2_nd, separators=(",", ":")).encode())
         row["B_native_opt_nodigest_ms"] = row["B2_native_opt_digest_ms"]
 
-        # KIVE modes (cold + warm)
+        expected, _ = proof(root, sym)
+        # KIVE modes (initial + repeat)
         for mode, prefix in (("full", "full"), ("compact", "compact"), ("compact-source", "compact_src")):
             db = Path(td) / f"{mode}.sqlite"
             with KiveMcpSession(BINARY, _minimal_args(root, db, mode)) as mcp:
@@ -96,13 +97,18 @@ def _measure_size(lines: int) -> dict[str, Any]:
                 row[f"{prefix}_model_def_bytes"] = mcp.model_facing_schema_bytes
                 b_ev, _, p_ev, ms_ev = mcp.call_tool("kive", {"op": "f", "q": sym, "e": True})
                 b_ans, _, p_ans, ms_ans = mcp.call_tool("kive", {"op": "f", "q": sym})
-                _, _, p_warm, ms_warm = mcp.call_tool("kive", {"op": "f", "q": sym, "e": True})
-                _, _, p_e, ms_e = mcp.call_tool("kive", {"op": "e", "q": b_ans["ref"]})
+                repeated, _, p_repeat, ms_repeat = mcp.call_tool("kive", {"op": "f", "q": sym, "e": True})
+                recovered, _, p_e, ms_e = mcp.call_tool("kive", {"op": "e", "q": b_ans["ref"]})
                 b_a, _, p_a, ms_a = mcp.call_tool("kive", {"op": "a", "q": b_ans["ref"]})
                 assert b_ev["value"] == val and b_ans["value"] == val and b_a["value"] == val
-                row[f"{prefix}_ev_cold_bytes"] = p_ev
-                row[f"{prefix}_ev_cold_ms"] = round(ms_ev, 3)
-                row[f"{prefix}_ev_warm_ms"] = round(ms_warm, 3)
+                assert b_a["status"] == "audit" and b_a["symbol"] == sym and b_a["ref"] == b_ans["ref"]
+                assert identical(b_a["evidence"], expected)
+                assert recovered["status"] == "evidence" and recovered["ref"] == b_ans["ref"]
+                for response in (b_ev, repeated, recovered):
+                    assert identical(response["evidence"], render(expected, mode))
+                row[f"{prefix}_ev_initial_bytes"] = p_ev
+                row[f"{prefix}_ev_initial_ms"] = round(ms_ev, 3)
+                row[f"{prefix}_ev_repeat_ms"] = round(ms_repeat, 3)
                 row[f"{prefix}_ans_bytes"] = p_ans
                 row[f"{prefix}_ans_ms"] = round(ms_ans, 3)
                 row[f"{prefix}_prog_bytes"] = p_ans + p_e
@@ -123,8 +129,10 @@ def _measure_depth(depth: int) -> dict[str, Any]:
         t0 = time.perf_counter_ns()
         b_dig = 0
         b_nd = 0
-        for i in range(depth, -1, -1):
-            res = no.locate_symbol(f"m{i}.V{i}")
+        expected, route = proof(root, sym)
+        for symbol in route:
+            res = no.locate_symbol(symbol)
+            assert res["symbol"] == symbol
             b_dig += len(json.dumps(res, separators=(",", ":")).encode())
             res_nd = {k: v for k, v in res.items() if k != "digest"}
             b_nd += len(json.dumps(res_nd, separators=(",", ":")).encode())
@@ -142,7 +150,7 @@ def _measure_depth(depth: int) -> dict[str, Any]:
                 row[f"{prefix}_ev_bytes"] = p_ev
                 row[f"{prefix}_ev_ms"] = round(ms_ev, 3)
                 if body["status"] == "verified":
-                    assert body["value"] == val
+                    assert body["value"] == val and identical(body["evidence"], render(expected, mode))
                     _, _, p_ans, _ = mcp.call_tool("kive", {"op": "f", "q": sym})
                     row[f"{prefix}_ans_bytes"] = p_ans
                 else:
@@ -171,11 +179,11 @@ def _measure_lifecycle_and_examples() -> tuple[list[dict[str, Any]], dict[str, A
                 elif mode == "full":
                     examples["full_ans_only"] = b_ans
 
-        # Lifecycle edge cases (cold, warm, repeat, changed, unrelated, restart, equal_expr, unsupported, missing)
+        # Lifecycle edge cases (initial, repeat, repeat, changed, unrelated, restart, equal_expr, unsupported, missing)
         db = Path(td) / "life.sqlite"
         scenarios = [
-            ("cold", None, "verified", 1800),
-            ("warm", None, "verified", 1800),
+            ("initial", None, "verified", 1800),
+            ("repeat", None, "verified", 1800),
             ("repeat_identical", None, "verified", 1800),
             ("unrelated_edit", ("rates.py", b"def discount(a):\n    return a // 5\n"), "verified", 1800),
             ("changed_dep", ("settings.py", wl52.replace_target_line(files["settings.py"], "MINUTES =", "MINUTES = 45\n")), "verified", 2700),
@@ -196,13 +204,13 @@ def _measure_lifecycle_and_examples() -> tuple[list[dict[str, Any]], dict[str, A
                         p.write_bytes(edit[1])
                 b, _, pb, ms = mcp.call_tool("kive", {"op": "f", "q": sym, "e": True})
                 ok = b["status"] == exp_st and b.get("value") == exp_val
-                stale = False
+                stale = None
                 if prev_ref and name in ("changed_dep", "equal_value_expr", "unsupported_getenv", "missing_dep"):
                     old_check, _, _, _ = mcp.call_tool("kive", {"op": "e", "q": prev_ref})
                     stale = old_check["status"] != "unknown"
                 if b["status"] == "verified":
                     prev_ref = b["ref"]
-                lifecycle.append({"scenario": name, "status": b["status"], "value": b.get("value"), "bytes": pb, "ms": round(ms, 3), "ok": ok and not stale, "old_ref_rejected": not stale})
+                lifecycle.append({"scenario": name, "status": b["status"], "value": b.get("value"), "bytes": pb, "ms": round(ms, 3), "ok": ok and not stale, "old_ref_rejected": None if stale is None else not stale})
         finally:
             mcp.close()
 
@@ -216,7 +224,11 @@ def _measure_lifecycle_and_examples() -> tuple[list[dict[str, Any]], dict[str, A
 
 
 def main() -> None:
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    if not __debug__:
+        raise RuntimeError("assertions must be enabled")
+    args = arguments(__doc__).parse_args()
+    OUT_DIR = new_run("zero", dict(sizes=SOURCE_SIZES, depths=DEP_DEPTHS, model_calls=0), args.out)
+    print(OUT_DIR)
     sizes = [_measure_size(s) for s in SOURCE_SIZES]
     depths = [_measure_depth(d) for d in DEP_DEPTHS]
     lifecycle, examples = _measure_lifecycle_and_examples()
@@ -228,13 +240,15 @@ def main() -> None:
         "lifecycle": lifecycle,
         "examples": examples,
     }
-    (OUT_DIR / "sweep.json").write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+    write(OUT_DIR / "sweep.json", out)
+    if not all(r["ok"] for r in lifecycle):
+        raise RuntimeError("lifecycle mismatch")
     print("=== M5.3 ZERO-LLM SIZE SWEEP ===")
     for r in sizes:
         if not r["limit_ok"]:
             print(f"  L={r['lines']:4d} UNSUPPORTED: {r['limit_reason']}")
         else:
-            print(f"  L={r['lines']:4d} | full={r['A_native_full_bytes']:6d}B | loc_nd={r['B_native_opt_nodigest_bytes']:3d}B | loc_d={r['B2_native_opt_digest_bytes']:3d}B | kive_full={r['full_ev_cold_bytes']:3d}B | cmp_src={r['compact_src_ev_cold_bytes']:3d}B | cmp={r['compact_ev_cold_bytes']:3d}B | cmp_ans={r['compact_ans_bytes']:2d}B | audit={r['compact_audit_bytes']:3d}B")
+            print(f"  L={r['lines']:4d} | full={r['A_native_full_bytes']:6d}B | loc_nd={r['B_native_opt_nodigest_bytes']:3d}B | loc_d={r['B2_native_opt_digest_bytes']:3d}B | kive_full={r['full_ev_initial_bytes']:3d}B | cmp_src={r['compact_src_ev_initial_bytes']:3d}B | cmp={r['compact_ev_initial_bytes']:3d}B | cmp_ans={r['compact_ans_bytes']:2d}B | audit={r['compact_audit_bytes']:3d}B")
     print("=== M5.3 ZERO-LLM DEPTH SWEEP ===")
     for r in depths:
         print(f"  d={r['depth']:2d} | loc={r['locate_calls']:2d} calls {r['locate_nodigest_bytes']:4d}B(nd)/{r['locate_digest_bytes']:4d}B(d) | full={r['full_status']:8s} {r['full_ev_bytes']:4d}B | cmp_src={r['compact_src_ev_bytes']:4d}B | cmp={r['compact_ev_bytes']:3d}B")

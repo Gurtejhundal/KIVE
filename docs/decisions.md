@@ -31,15 +31,15 @@ Keep tool protocol failures distinct from valid Unknown results. Record
 provenance success only when the requested graph or change information
 is present. Measure native file payloads before the mock derives evidence.
 
-## M5.3 model-facing context compaction and audit recovery
+## Historical M5.3 model-facing context compaction and audit recovery
 
 Separate engine-internal cryptographic verification metadata from compact
 model-facing MCP responses via opt-in `--evidence-mode compact` (`[path, line]`)
 and `--evidence-mode compact-source` (`[path, line, source]`), requiring
 `--minimal` and leaving `--evidence-mode full` as the unchanged default. An
-isolated 14-variant ablation showed raw 64-hex BLAKE3 digests caused `47.0%` of
+archived 14-variant ablation associated the digest-free variant with a `47.0%` drop in
 `A_full_inline`'s token overhead, while readable keys (`status`, `value`, `ref`,
-`evidence`) cost only 1 token more than single-letter keys. Compact handles use
+`evidence`) cost only 1 token more than single-letter keys. The original compact handles used
 a 48-bit OS-random per-session base62 prefix plus monotonic intra-session
 sequence (`<8b62>-<seq>`), bound to the originating server session and
 workspace with FIFO eviction at 256 entries, failing closed if randomness fails.
@@ -47,3 +47,9 @@ Handles are never trusted as proof: `op="e"` and the new `op="a"` audit
 recovery operation always revalidate live source bytes and full BLAKE3 digests.
 Zero new Cargo dependencies were added. [Architecture](m5.3-architecture.md) ·
 [Results](benchmarks/m5.3-results.md).
+
+## M5.3.1 corrective decisions
+
+Admit ASCII identifier tokens throughout participating modules. A faithful Python implementation of NFKC would also need compatible identifier classes, Unicode tables, normalized resolution and original byte spans. Partial normalization risks new collisions. Rejecting unsupported identifiers aligns with the public subset and needs no new dependencies. Isolate earlier results with policy v3 and preserve prior SQLite scopes.
+
+Use 22 base62 digits to preserve all 128 random prefix bits. Maintain the checked sequence, FIFO and live audit checks. Make Windows connection release explicit and index potential case shadows within each independent observation. Keep storage strategy independent of rendering. The [local comparison](benchmarks/m5.3.1/README.md) provides no basis for changing defaults.

@@ -1,0 +1,19 @@
+target\m531\zero03
+=== M5.3 ZERO-LLM SIZE SWEEP ===
+  L=  10 | full=   719B | loc_nd=274B | loc_d=426B | kive_full=814B | cmp_src=207B | cmp=132B | cmp_ans=67B | audit=869B
+  L=  50 | full=  2206B | loc_nd=276B | loc_d=428B | kive_full=816B | cmp_src=208B | cmp=133B | cmp_ans=67B | audit=871B
+  L= 100 | full=  3738B | loc_nd=278B | loc_d=430B | kive_full=818B | cmp_src=209B | cmp=134B | cmp_ans=67B | audit=873B
+  L= 200 | full=  6803B | loc_nd=278B | loc_d=430B | kive_full=818B | cmp_src=209B | cmp=134B | cmp_ans=67B | audit=873B
+  L= 500 | full= 16002B | loc_nd=278B | loc_d=430B | kive_full=820B | cmp_src=209B | cmp=134B | cmp_ans=67B | audit=875B
+  L=1000 | full= 31332B | loc_nd=280B | loc_d=432B | kive_full=822B | cmp_src=210B | cmp=135B | cmp_ans=67B | audit=877B
+  L=2000 | full= 61989B | loc_nd=280B | loc_d=432B | kive_full=822B | cmp_src=210B | cmp=135B | cmp_ans=67B | audit=877B
+  L=5000 | full=158447B | loc_nd=282B | loc_d=434B | kive_full=828B | cmp_src=211B | cmp=136B | cmp_ans=67B | audit=883B
+=== M5.3 ZERO-LLM DEPTH SWEEP ===
+  d= 1 | loc= 2 calls  201B(nd)/ 353B(d) | full=verified  726B | cmp_src= 156B | cmp=113B
+  d= 2 | loc= 3 calls  329B(nd)/ 557B(d) | full=verified 1156B | cmp_src= 215B | cmp=138B
+  d= 3 | loc= 4 calls  457B(nd)/ 761B(d) | full=verified 1589B | cmp_src= 273B | cmp=162B
+  d= 5 | loc= 6 calls  719B(nd)/1175B(d) | full=verified 2455B | cmp_src= 392B | cmp=213B
+  d=10 | loc=11 calls 1359B(nd)/2195B(d) | full=verified 4609B | cmp_src= 684B | cmp=334B
+  d=20 | loc=21 calls 2723B(nd)/4319B(d) | full=unknown    76B | cmp_src=  76B | cmp= 76B
+=== LIFECYCLE ===
+  all_ok: True count: 9

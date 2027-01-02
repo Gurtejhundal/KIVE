@@ -1,5 +1,7 @@
 # KIVE Handover Guide
 
+**Start with the [M5.3.1 corrective report](benchmarks/m5.3.1/README.md) and [offline reproduction guide](../benchmarks/m53/README.md).** The local tree is based on `e6105ab`. Older timing and model tables describe the archived binary. The v3 verifier rejects unsupported identifiers in participating modules, including aliases, before admitting facts. Do not deploy a v2 reader for these proofs.
+
 Primary onboarding document for any new engineer or AI coding agent taking over **KIVE (Knowledge Indexing and Verification Engine)** without access to prior conversation history.
 
 ---
@@ -31,8 +33,8 @@ Targets (aspirational objectives, **not** universal guarantees — see Section 1
 - `>= 40%` reduction in uncached input tokens
 - `>= 25%` reduction in total execution cost
 - `>= 25%` reduction in repeated-task latency
-- `100%` correctness within supported static scope, `<= 2 pp` accuracy degradation
-- `0%` target (below `1%` threshold) stale knowledge reuse
+- Zero false verification in scope and no regression in final accuracy. Track coverage and unexpected abstention separately.
+- Zero observed stale reuse. Report the eligible denominator.
 
 Five evidence streams are kept strictly separate: (1) theory, (2) pre-migration finite Python model (144 transitions — **experiment source missing**), (3) deterministic Rust engine benchmarks, (4) synthetic MCP / mock-adapter harnesses, and (5) real AI-agent trials (currently limited to local `qwen2.5-coder:1.5b` CPU Ollama; no frontier API or real open-source Python repo trials yet). See [research.md](research.md) and [research/protocol.md](../research/protocol.md).
 
@@ -50,7 +52,7 @@ Front ends:
   - Default 3-tool mode (`find_source`, `inspect_fact`, `inspect_provenance`)
   - Opt-in `--compact` (drops `diagnostics.stats` unless `--metrics`; shrinks schemas)
   - Opt-in `--minimal` single-tool mode (`kive`: `op=f|s|e|p|a`, optional inline `e: true`)
-  - Opt-in `--evidence-mode full|compact|compact-source` (requires `--minimal` for non-`full`; `compact` emits `[path, line]` tuples, `compact-source` emits `[path, line, source]` tuples, `<8 base62>-<seq>` session/workspace-bound handles, and live-revalidated `op="a"` full BLAKE3 audit recovery).
+  - Opt-in `--evidence-mode full|compact|compact-source` (requires `--minimal` for non-`full`; `compact` emits `[path, line]` tuples, `compact-source` emits `[path, line, source]` tuples, `<22 base62>-<seq>` session/workspace-bound handles, and live-revalidated `op="a"` full BLAKE3 audit recovery).
 
 See [architecture.md](architecture.md), [m4-architecture.md](m4-architecture.md), [m4.1-architecture.md](m4.1-architecture.md), and [m5.3-architecture.md](m5.3-architecture.md).
 
@@ -91,13 +93,14 @@ See [RESEARCH_HISTORY.md](RESEARCH_HISTORY.md) for full chronological evidence c
 | **M5 Ollama Pilot** | First real local CPU LLM feasibility run (`qwen2.5-coder:1.5b`) | Complete | [REPORT.md](benchmarks/m5-ollama-pilot/REPORT.md) |
 | **M5.1** | 8-arm free-form pilot (`500/500` calls) + `5,992`-row engine sweep | Complete (initial eval) | [m5.1-results.md](benchmarks/m5.1-results.md) · [charts](benchmarks/charts/m5.1/) |
 | **M5.2** | Focused `200L` break-even (`499/500` calls), KV cache discovery | Complete (initial eval) | [m5.2-results.md](benchmarks/m5.2-results.md) · [charts](benchmarks/charts/m5.2/) |
-| **M5.3** | Ablation, `--evidence-mode compact\|compact-source`, `op="a"` audit | Complete (initial eval) | [m5.3-architecture.md](m5.3-architecture.md) · [m5.3-results.md](benchmarks/m5.3-results.md) · [charts](benchmarks/charts/m5.3/) |
+| **M5.3** | Ablation, `--evidence-mode compact\|compact-source`, `op="a"` audit | Complete (historical eval archived) | [m5.3-architecture.md](m5.3-architecture.md) · [m5.3-results.md](benchmarks/m5.3-results.md) · [charts](benchmarks/charts/m5.3/) |
+| **M5.3.1** | Unicode identifier policy v3, 128-bit refs, grading/routing/ledger fixes, offline attribution | Complete (local offline validation) | [m5.3.1 report](benchmarks/m5.3.1/README.md) · [audit](benchmarks/m5.3.1/audit/KIVE-M5.3.1-audit.md) |
 
 ## 7. Current Implementation Status
 
-- **Workspace tests (Windows, locked release + debug):** **60 passed, 0 failed** (`m1`: 12, `m2`: 10, `m4`: 7, `m41`: 6, `kive-core`: 8, `kive-mcp` unit: 1, `m3`: 15 incl. 1,200 mixed edits + `op="a"` audit verification, `kive-contracts` doctest: 1).
-- **Independent MCP validation:** 5/5+ scripts passing under `tests/mcp/` (`independent_client.py`, `audit_client.py`, `demo.py`, `adaptive.py`) plus `benchmarks/m5/test_budget_safety.py` and `benchmarks/m5/test_review.py`.
-- **Verifier policy:** `python-flat-v2/ts-0.27.3/python-0.25.0/i64-v1` (unchanged since M1–M2).
+- Windows passed 64 Rust tests in each of debug and release, including the original seeded tests and four new regressions.
+- Eight independent MCP configurations passed, plus budget, review and scripted benchmark regressions.
+- **Verifier policy:** `python-flat-v3/ts-0.27.3/python-0.25.0/i64-v1` (v2 scopes retained and ignored).
 - **SQLite schema:** `APPLICATION_ID = 0x4b453032` (unchanged since M2).
 - **Defaults preserved:** full scan, fresh when `--db` omitted or `--fresh` set, 3-tool MCP, `--evidence-mode full`.
 - **Dependencies:** 128 locked registry packages verified by `.github/check_licenses.py`; zero new crates added in M5.3.
@@ -109,8 +112,8 @@ See [decisions.md](decisions.md) and [decisions/README.md](decisions/README.md):
 - Official `rmcp 3.17.1` without proc macros for explicit schemas, `readOnlyHint`, and payload budgets.
 - Windows process-token SID partition (`\0windows-token-sid-v1\0`) instead of mutable environment variables.
 - Plan-bound SQLite writer permits (`Session::plan` / `execute_plan`) so `fresh` / `memory` calls execute concurrently up to 8 permits.
-- Separate engine cryptographic metadata from model-facing payloads in M5.3 (`--evidence-mode compact|compact-source`): ablation proved 64-hex BLAKE3 digests caused `47.0%` of `A_full_inline`'s token overhead, while readable keys (`status`, `value`, `ref`, `evidence`) cost only 1 token more than single-letter keys.
-- Compact handles (`<8 base62>-<seq>`) use 48-bit OS randomness + monotonic counter + workspace binding + FIFO eviction (`256`) and are **never** trusted as proof (`op="e"` and `op="a"` always revalidate live bytes and full BLAKE3 digests).
+- Separate engine cryptographic metadata from model-facing payloads in M5.3 (`--evidence-mode compact|compact-source`): the historical digest-free variant reduced the prompt delta by `47.0%` relative to `A_full_inline` with key order also changed, while readable keys (`status`, `value`, `ref`, `evidence`) cost only 1 token more than single-letter keys.
+- Compact handles (`<22 base62>-<seq>`) use 128-bit OS randomness + monotonic counter + workspace binding + FIFO eviction (`256`) and are **never** trusted as proof (`op="e"` and `op="a"` always revalidate live bytes and full BLAKE3 digests).
 
 ## 9. Previous Approaches That Failed
 
@@ -121,14 +124,16 @@ See [decisions.md](decisions.md) and [decisions/README.md](decisions/README.md):
 5. **Unconstrained `qwen2.5-coder:1.5b` tool selection (M5.1, M5.2, M5.3):** Repeated `search_text` loops (`120/120` in M5.2 Run 1), literal `'module.NAME'` copying (M5.2 Run 2), and `0/4` across all arms in M5.3 `autonomous_freeform`.
 6. **Continuous small-file edits under persistence/tiered:** `persistent` is `2.41×` slower than `fresh` at `100%` edits (`assign=600`), and `tiered` is `+54.3%` slower than `fresh` at `100%` edits (`assign=100`, post-audit `branch()` check).
 
-## 10. Current Experimental Results (M5.3 Controlled 200-Line Benchmark)
+## 10. Historical M5.3 controlled results
 
-**Environment:** `qwen2.5-coder:1.5b` Q4_K_M, `Ollama 0.40.26`, `num_ctx=8192`, `temperature=0`, `seed=20270503`, Windows 11 CPU (`331/500` budget calls, `499.9 s`). **Preliminary controlled synthetic results, NOT universal guarantees.**
+First-turn credit averaged 44.8 compact and 13.6 native tokens. The 47.53% uncached observation becomes 27.9% under simple credit addback. Both figures describe the old run. No model cache reset was established. Each continuity task started with empty KIVE storage. The ablation also changed key ordering. Historical evidence was graded incompletely.
+
+**Environment:** `qwen2.5-coder:1.5b` Q4_K_M, `Ollama 0.40.26` (reported, runtime version absent from the raw M5.3 metadata), `num_ctx=8192`, `temperature=0`, `seed=20270503`, Windows 11 CPU (`331/500` budget calls, `499.9 s`). **Preliminary controlled synthetic results, NOT universal guarantees.**
 
 | Arm (`continuity_200L`, `n=5/arm`) | Calls | Logical ptok | Cached | Uncached ptok | Total tok | Mean E2E (ms) | Correct | Stale |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `B2_native_opt_digest` | 3.0 | 583.0 | 312.0 | 271.0 | 640.0 | 3,927.5 | 5/5 | 0 |
-| `B_native_opt_nodigest` (fair baseline) | 3.0 | 408.0 | 229.6 | 178.4 | 465.0 | 3,125.2 | 5/5 | 0 |
+| `B_native_opt_nodigest` (AST retrieval) | 3.0 | 408.0 | 229.6 | 178.4 | 465.0 | 3,125.2 | 5/5 | 0 |
 | `C_kive_inline_full` | 2.0 | 520.2 | 85.2 | 435.0 | 565.2 | 4,452.9 | 5/5 | 0 |
 | `G_kive_compact_source` | 2.0 | 216.6 | 92.2 | 124.4 (`-30.3%`) | 261.6 | 2,548.9 (`-18.4%`) | 5/5 | 0 |
 | **`E_kive_compact`** | **2.0** | **194.4 (`-52.4%`)** | **100.8** | **93.6 (`-47.5%`)** | **239.4** | **2,304.0 (`-26.3%`)** | **5/5** | **0** |
@@ -137,8 +142,8 @@ Paired `d=1` 95% bootstrap CIs (`n=13` pairs across `continuity_200L` + `multi_s
 - `E_kive_compact - B_native_opt_nodigest`: uncached **`-83.8 [-96.0, -70.1]` tok**, E2E **`-825.0 [-918.6, -719.9] ms`**.
 - `G_kive_compact_source - B_native_opt_nodigest`: uncached **`-51.0 [-64.5, -36.1]` tok**, E2E **`-585.7 [-663.5, -507.2] ms`**.
 - Full audit recovery (`E_kive_compact_audit`, `op="f"` + `op="a"`): `3/3` recovered full BLAKE3 audits (`505.7` uncached tok, `5.63 s` vs `D_kive_prog_full` `528.0` tok, `6.45 s`).
-- Payload ablation (`14/14` correct): BLAKE3 digests = `47.0%` of `A_full_inline` token delta (`+372 -> +197`).
-- **Negative result:** `autonomous_freeform` scored **`0/4` on every tested arm** (`0` stale; `1.5B` tool-selection loops).
+- Payload ablation (`14/14` correct): the variant removing digests and changing key order reduced the delta by `47.0%` (`+372 -> +197`).
+- **Negative result:** `autonomous_freeform` scored **`0/4` on every tested arm** (11 loop aborts and one wrong answer, no eligible prior edit history).
 
 Full tables, `dep_depth`, `repeat_session`, and all 15 charts: [m5.3-results.md](benchmarks/m5.3-results.md).
 
@@ -146,8 +151,8 @@ Full tables, `dep_depth`, `repeat_session`, and all 15 charts: [m5.3-results.md]
 
 Full tracker: [KNOWN_ISSUES.md](KNOWN_ISSUES.md). Key items:
 - Directory enumeration runs twice per query even under `--scoped` (~`9–12 ms` at `10,000` files).
-- Windows `CachedConn` holds SQLite file handles without `FILE_SHARE_DELETE`, blocking external deletion/renaming while a persistent/promoted `Session` stays active.
-- Evidence handles (`EvidenceRefs`) do not survive server restarts and rotate 48-bit prefixes on restart (+~6–7 uncached KV tokens).
+- Call `Session::release_connection(&mut self)` before moving the SQLite file on Windows. Other owners may still pin it.
+- Compact handles use 22 base62 prefix characters and a decimal counter. After restart obtain a new handle. Cross-session separation is probabilistic. The token effect is unmeasured.
 - `dep_depth=20` returns `unknown` due to `MAX_DEPTH=48` (counts bindings + expression nodes).
 - `realistic_10000` exceeds `256 KiB` per-file cap.
 - M4.1 `auto` selector remains experimental and loses to fixed persistence on held-out seeds.
@@ -160,7 +165,9 @@ Full tracker: [KNOWN_ISSUES.md](KNOWN_ISSUES.md). Key items:
 4. Can KIVE support a broader Python subset (package imports, simple immutable structures) without eroding deterministic soundness?
 5. Literature novelty review against *True Memory Fragments*, *Limpet*, *Loom*, and incremental build systems remains open ([research/protocol.md](../research/protocol.md)).
 
-## 13. Known Benchmark Defects
+## 13. Historical benchmark defects
+
+M5.3.1 repairs routing, grading and ledger labels prospectively. Rows 68 and 75 remain quarantined. The four deeper native misses remain failures. See the linked report for the cache controls.
 
 **Do NOT silently alter historical raw files.** Documented in [KNOWN_ISSUES.md](KNOWN_ISSUES.md):
 - **M5.3 `dep_depth` `d=1` `chain_syms` bug (`benchmarks/m53/ollama_bench.py:66`):** gated on `dep_depth > 1`, so `B_native_opt_nodigest` received `"settings.MINUTES"` instead of `"m0.V0"` at `d=1` (`ev_ok=false`, `0/2`). Excluded from paired `d=1` CIs (`n=13` uses clean `continuity_200L` + `multi_size` only); `d=3` and `d=5` were unaffected.
@@ -197,6 +204,9 @@ python3 tests/mcp/adaptive.py --bin-dir target/release
 # Python benchmark regression tests & zero-LLM replays
 python3 benchmarks/m5/test_budget_safety.py
 python3 benchmarks/m5/test_review.py
+python3 benchmarks/m53/test_corrections.py
+python3 benchmarks/m53/mixed_edits.py
+python3 benchmarks/m53/attribution.py
 python3 benchmarks/m53/zero_llm_sweep.py
 ```
 
@@ -205,8 +215,8 @@ Local Ollama reproduction (`qwen2.5-coder:1.5b` Q4_K_M, digest `d7372fd828518a4d
 ## 15. Next Recommended Milestone
 
 **M5.4 — Stronger Models & Pinned Real Python Repositories (NOT started):**
-1. Fix `chain_syms` for `d=1` in [benchmarks/m53/ollama_bench.py](../benchmarks/m53/ollama_bench.py#L66) (new output dir; keep M5.3 archives immutable).
-2. Fix `BudgetLedger` milestone parameter label for future suites.
+1. Review the v3 policy and reproduce the new suites on Linux and macOS.
+2. Freeze repository hashes, oracle labels, storage histories, cache protocol and budget before model testing.
 3. Evaluate a stronger local model (`7B+`, requires owner approval before downloading weights) or an authorized API model with explicit budget cap on pinned, appropriately licensed real Python repositories.
 4. Measure autonomous tool-selection reliability separately from payload serialization.
 

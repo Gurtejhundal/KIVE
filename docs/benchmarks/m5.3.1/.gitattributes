@@ -1,0 +1,4 @@
+# Preserve measured byte streams, provenance digests and the original audit.
+audit/** -text -diff
+runs/** -text -diff
+checks/** -text -diff

@@ -1,0 +1,21 @@
+{
+  "base_commit": "e6105ab82733374652b9f99e58aff403e57ae941",
+  "git_staged_changes": 0,
+  "prior_manifest_sha256": "55a006c37eec91d685237abd1ddc387608dd97eb1edc7c1cde2c1f04e17aac20",
+  "original_files_verified": 162,
+  "original_audit_sha256": "288b5a6a331d5c8780e42e8b57aea117c4df5fa5691bbfddc5b7ae8791db04af",
+  "original_evidence_sha256": "4cb669990e7b556492f11923bb732c3918178ef4995f95093148464f37a3ec0b",
+  "release_mcp_sha256": "255670de26690290586e28878d4d4ccb085902549bfbe788f6b881e771ba27bc",
+  "offline": true,
+  "model_calls": 0,
+  "paid_calls": 0,
+  "debug_tests": 64,
+  "release_tests": 64,
+  "duplicate_seed_replays_identical": true,
+  "m4_rows": 4488,
+  "m51_rows": 5992,
+  "validation_commands": 16,
+  "benchmark_regressions": 11,
+  "review_tests": 9,
+  "note": "No Git operations changed HEAD or the index. Log paths redacted. The M5.1 metadata binary path is relative. JSONL retained instead of duplicate raw CSV except M4."
+}

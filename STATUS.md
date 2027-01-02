@@ -1,6 +1,10 @@
 # KIVE status
 
-## Current review
+## M5.3.1 local corrective implementation
+
+Base `e6105ab` includes the merged M4.3 review and M5.3 archive. The local tree adds policy v3, 128-bit compact session prefixes, explicit SQLite release and benchmark corrections. Windows passed 64 tests per profile and eight MCP configurations. The five new seeds gave 10,000 matched decisions across ten configurations. No new model calls were made. See the [report and evidence](docs/benchmarks/m5.3.1/README.md). M5.4 remains unstarted.
+
+## Historical review before the PR #2 merge
 
 [PR #1](https://github.com/Gurtejhundal/KIVE/pull/1) merged into main. The M4.3 corrections at `7289471` passed Ubuntu, Windows and macOS on both [push](https://github.com/Gurtejhundal/KIVE/actions/runs/53175741438) and [PR validation](https://github.com/Gurtejhundal/KIVE/actions/runs/53175744646). [PR #2](https://github.com/Gurtejhundal/KIVE/pull/2) now targets main.
 

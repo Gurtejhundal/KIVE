@@ -48,10 +48,10 @@ struct EvidenceRefs {
     order: VecDeque<String>,
 }
 
-fn encode_base62_fixed(mut value: u64, len: usize) -> String {
+fn session_id(mut value: u128) -> String {
     const ALPHABET: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-    let mut buf = vec![b'0'; len];
-    for idx in (0..len).rev() {
+    let mut buf = vec![b'0'; 22];
+    for idx in (0..buf.len()).rev() {
         buf[idx] = ALPHABET[(value % 62) as usize];
         value /= 62;
     }
@@ -60,12 +60,10 @@ fn encode_base62_fixed(mut value: u64, len: usize) -> String {
 
 impl EvidenceRefs {
     fn new() -> Self {
-        let mut bytes = [0u8; 6];
+        let mut bytes = [0u8; 16];
         // Best-effort OS randomness for session prefix; insert() also fails closed if empty.
         let prefix = if getrandom::fill(&mut bytes).is_ok() {
-            let mut padded = [0u8; 8];
-            padded[2..].copy_from_slice(&bytes);
-            encode_base62_fixed(u64::from_be_bytes(padded), 8)
+            session_id(u128::from_be_bytes(bytes))
         } else {
             String::new()
         };
@@ -86,8 +84,9 @@ impl EvidenceRefs {
         compact_handle: bool,
     ) -> Result<String, McpError> {
         let id = if compact_handle {
-            // 48-bit random per-session prefix + monotonic intra-session sequence.
-            // Never reused across eviction or restart; op=e/op=a still revalidate
+            // A 22-digit prefix represents all 128 random bits. Sequence
+            // numbers never wrap. Across sessions uniqueness is probabilistic.
+            // Both recovery operations still revalidate
             // live bytes and full BLAKE3 digests against the authoritative workspace.
             if self.session_prefix.is_empty() {
                 return Err(McpError::internal_error(
@@ -1163,6 +1162,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn prefix_preserves_high_bits_and_sequence_fails_closed() {
+        assert_eq!(session_id(u128::MAX).len(), 22);
+        assert_ne!(session_id(0), session_id(62u128.pow(8)));
+        let mut refs = EvidenceRefs::new();
+        let insert = |refs: &mut EvidenceRefs| {
+            refs.insert(PathBuf::from("ws"), "a.X".into(), 1, vec![], true)
+        };
+        refs.next_seq = u64::MAX;
+        assert!(insert(&mut refs).is_err());
+        refs.next_seq = 0;
+        refs.session_prefix.clear();
+        assert!(insert(&mut refs).is_err());
+        assert!(refs.entries.is_empty());
+    }
+
+    #[test]
     fn independent_sessions_do_not_alias_evidence_references() {
         let ws_a = PathBuf::from("/workspace-a");
         let ws_b = PathBuf::from("/workspace-b");
@@ -1185,7 +1200,7 @@ mod tests {
                 true,
             )
             .unwrap();
-        assert_eq!(old_compact.len(), 10); // 8 base62 + '-' + '1'
+        assert_eq!(old_compact.len(), 24); // 22 base62 + '-' + '1'
         let mut second = EvidenceRefs::new();
         let new = second
             .insert(ws_a.clone(), "settings.MINUTES".into(), 30, vec![], true)

@@ -10,6 +10,9 @@ from adapters import _run_native_or_cached, EXE_SUFFIX, KiveMcpSession, progress
 from experiment import BudgetGuard
 from runner import FIXTURES_M1, REPO_ROOT, grade, verify_evidence
 from tasks import build_tasks
+from analyze import post_edit_stats
+from runner import post_edit_stale
+from types import SimpleNamespace
 
 
 class ReviewTests(unittest.TestCase):
@@ -65,13 +68,25 @@ class ReviewTests(unittest.TestCase):
                 self.assertFalse(verify_evidence(root, [item], ("m.py",))[0])
             self.assertFalse(verify_evidence(root, [item | {"start_byte": 0, "line": True}], ("m.py",))[0])
 
+    def test_post_edit_classification_and_denominator(self):
+        old = SimpleNamespace(status="verified", value=1800, evidence=[])
+        wrong = SimpleNamespace(status="verified", value=6, evidence=[])
+        self.assertEqual(post_edit_stale(FIXTURES_M1, 2700, old, wrong), (False, False))
+        self.assertEqual(post_edit_stale(FIXTURES_M1, 2700, old, old), (True, False))
+        row = dict(post_edit=True, prior_observed=True, actual_status="verified", stale_reuse=True)
+        excluded = [dict(row, post_edit=False), dict(row, prior_observed=False), dict(row, actual_status="unknown")]
+        self.assertIsNone(post_edit_stats(excluded)["stale_answer_rate"])
+        self.assertEqual(post_edit_stats(excluded+[row, dict(row, stale_reuse=False)])["stale_answer_rate"], .5)
+
     def test_provenance_requires_requested_information(self):
         for task in build_tasks():
             if task.expected_status != "provenance":
                 continue
             missing = grade(task, FIXTURES_M1, "unknown", None, [], {"value": None})
             self.assertFalse(missing["task_correct"] or missing["stale_reuse"])
-            self.assertTrue(grade(task, FIXTURES_M1, "unknown", None, [], {"value": 0})["stale_reuse"])
+            leak = grade(task, FIXTURES_M1, "unknown", None, [], {"value": 0})
+            self.assertTrue(leak["value_disclosure"])
+            self.assertFalse(leak["stale_reuse"])
             sp = dict(symbol=task.target, candidate_state="clean_candidate",
                       unverified_candidate_only=True)
             result = {"symbol_provenance": sp}

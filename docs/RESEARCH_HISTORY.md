@@ -82,6 +82,12 @@ Chronological ledger of hypotheses, implementations, methodology corrections, ne
 - **Negative / Defect Disclosures:** `autonomous_freeform` scored **`0/4` on every arm** (`0` stale); `dep_depth d=1` had a `chain_syms` harness bug for `B_native_opt_nodigest` (`d=3`/`d=5` unaffected, where `1.5B` guessed `6` vs `20`/`48`); `budget.json` retained `"milestone": "M5.2"` label; `depth_20` hit `MAX_DEPTH=48` ([m5.3-results.md](benchmarks/m5.3-results.md)).
 - **Status:** `Implemented`, `Tested`, `Preliminary` (controlled `1.5B` synthetic results; **unverified on stronger models, real Python repos, or paid provider billing**).
 
+## M5.3.1 local corrections
+
+The [takeover audit](benchmarks/m5.3.1/audit/KIVE-M5.3.1-audit.md) found a false 1800 across ten configurations and independently reproduced the original ASCII experiments. Policy v3 now rejects the collision and isolates v2 rows. The original audit and its sanitized archive remain intact.
+
+The [new report](benchmarks/m5.3.1/README.md) distinguishes historical data, retrospective labels and 864 new offline measurements. Six historical stale flags were unedited. Two trials had invalid routing and four were genuine answer errors. Credit addback yields 27.9% versus the observed 47.53% uncached reduction on one fixture. No new inference occurred. SQLite reused 240 bindings while increasing average history time on this host. This leaves model, generalization and monetary hypotheses open.
+
 ## Unresolved Questions
 1. Performance on `7B+` local / frontier API models and pinned real open-source Python repositories (M5.4).
 2. Autonomous tool-selection accuracy when stronger models use compact KIVE vs optimized native tools.
