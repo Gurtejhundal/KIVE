@@ -1,6 +1,12 @@
 # KIVE changelog
 
-## M5.5 practical capability expansion (`m5.5-capability-expansion`, local unmerged)
+## M5.6 selective knowledge verification (`m5.6-selective-verification`, local unpushed/unmerged)
+
+- Bump policy to `python-flat-v5/ts-0.27.3/python-0.25.0/selective-v1` (isolates v2/v3/v4 SQLite scopes, schema unchanged). Close three `v4` soundness holes (`def` default/annotation calls and `global` tracking, `static_rhs` operator checking rejecting `1 / 0`, and unused-import side-effect checking/invalidation across `verifier.rs` and `scoped.rs`). Add conservative selective symbol-level admission for provably pure siblings (`selective_static_*` scope labels).
+- Harden `crates/engine/src/sensitive.rs` against annotated, multiline triple-quoted, prefixed, escaped (UTF-8-safe), concatenated, dict-literal, default-arg, and `export` secrets plus `.envrc` and `secrets.{json,yaml,yml,toml}`. Add `crates/engine/tests/v5_selective_and_security.rs` (4 tests covering 32 side-effect + 14 secret-leakage cases).
+- Add `benchmarks/m56/{coverage_eval.py,live_protocol.py,test_m56_protocol.py}`, archive sanitized 8-repo results (`docs/benchmarks/m5.6/`), and document [docs/m5.6-selective-verification.md](docs/m5.6-selective-verification.md). Zero new Cargo dependencies, zero live LLM calls, zero downloads, zero paid APIs.
+
+## M5.5 practical capability expansion (merged in PR #6, `3e50d83`)
 
 - Fix `KI-21` with context-aware `crates/engine/src/sensitive.rs`, separated discovery/content/verification/disclosure policies, and explicit `Response::Restricted` across engine, CLI, and MCP schemas ([docs/security-policy.md](docs/security-policy.md)).
 - Implement `python-flat-v4/ts-0.27.3/python-0.25.0/values-v1`: `FactValue` (`Int`, `Bool`, `Str`, immutable `Tuple`, tagged SQLite storage, zero coercion), hex/bin/oct literals with `_`, leading docstrings, constant expressions, typed assignments, undecorated `def` coexistence, bounded nested `src/` package roots, and static relative imports.

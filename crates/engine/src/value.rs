@@ -28,6 +28,15 @@ impl FactValue {
         }
     }
 
+    pub fn selective_scope_label(&self) -> &'static str {
+        match self {
+            Self::Int(_) => "selective_static_integer_expression",
+            Self::Bool(_) => "selective_static_boolean_constant",
+            Self::Str(_) => "selective_static_string_expression",
+            Self::Tuple(_) => "selective_static_tuple_constant",
+        }
+    }
+
     pub fn as_i64(&self) -> Option<i64> {
         match self {
             Self::Int(v) => Some(*v),

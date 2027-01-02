@@ -1,0 +1,236 @@
+{
+  "milestone": "M5.6",
+  "mode": "dry_run_preparation_only",
+  "model": {
+    "model": "qwen2.5-coder:3b",
+    "quantization": "Q4_K_M",
+    "expected_digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+    "runtime": "ollama 0.40.26 (local CPU, OLLAMA_NO_CLOUD=1)",
+    "num_ctx": 8192,
+    "temperature": 0,
+    "format": "json",
+    "download_required": false
+  },
+  "budget_cap": {
+    "authorized_live": false,
+    "max_model_calls": 480,
+    "max_wall_minutes": 60,
+    "max_paid_api_usd": 0.0,
+    "stop_if_unclassified_ratio_gt": 0.1
+  },
+  "invariants": {
+    "prompt_leak_check": "passed",
+    "matched_reasoning_and_schema": true,
+    "live_guard": "enforced",
+    "arms": [
+      "A_native_opt",
+      "B_kive_full_fresh",
+      "C_kive_compact_fresh",
+      "D_kive_compact_persistent",
+      "E_kive_v5_selective_persistent"
+    ],
+    "contrasts": {
+      "deterministic_evaluation": [
+        "B_kive_full_fresh",
+        "A_native_opt"
+      ],
+      "compact_communication": [
+        "C_kive_compact_fresh",
+        "B_kive_full_fresh"
+      ],
+      "persistent_knowledge_reuse": [
+        "D_kive_compact_persistent",
+        "C_kive_compact_fresh"
+      ],
+      "expanded_selective_coverage": [
+        "E_kive_v5_selective_persistent",
+        "D_kive_compact_persistent"
+      ]
+    }
+  },
+  "strata": [
+    {
+      "id": "unmodified_upstream_discovery",
+      "track": "real_unmodified",
+      "expected_tool": "find_source"
+    },
+    {
+      "id": "unmodified_upstream_verified_and_unknown",
+      "track": "real_unmodified",
+      "expected_tool": "inspect_fact"
+    },
+    {
+      "id": "derived_flat_config_200L_1200L",
+      "track": "derived_overlay",
+      "expected_tool": "inspect_fact"
+    },
+    {
+      "id": "derived_mixed_selective_vs_hazard",
+      "track": "derived_overlay",
+      "expected_tool": "inspect_fact"
+    },
+    {
+      "id": "restricted_secret_non_leakage",
+      "track": "synthetic_security",
+      "expected_tool": "inspect_fact"
+    }
+  ],
+  "cache_receipt_requirements": {
+    "cold_worker": [
+      "isolated_worker_process",
+      "sacrificial_probe_passed",
+      "first_turn_cached_prompt_tokens==0",
+      "load_duration_ms!=None"
+    ],
+    "warm_worker": [
+      "priming_call_recorded",
+      "matching_priming_sha256",
+      "first_turn_cached_prompt_tokens>0"
+    ],
+    "warm_storage": [
+      "db_existed_before",
+      "observed_reused_facts>0 or observed_reused_bindings>0 or observed_cache_hits>0"
+    ],
+    "fallback": "unclassified if any receipt is missing"
+  },
+  "metrics_reported": [
+    "logical_input_tokens",
+    "uncached_input_tokens",
+    "cached_input_tokens",
+    "generated_tokens",
+    "model_calls",
+    "end_to_end_latency_ms",
+    "engine_latency_ms",
+    "tool_payload_bytes",
+    "verified_correct_rate",
+    "final_answer_accuracy",
+    "unknown_coverage",
+    "restricted_coverage",
+    "false_verified_count",
+    "stale_reuse_count",
+    "model_failure_vs_kive_failure"
+  ],
+  "schedule_blocks": 10,
+  "schedule": [
+    {
+      "cache_cell": "cold_worker_cold_storage",
+      "seed": 560107,
+      "arm_order": [
+        "C_kive_compact_fresh",
+        "D_kive_compact_persistent",
+        "E_kive_v5_selective_persistent",
+        "A_native_opt",
+        "B_kive_full_fresh"
+      ],
+      "rotation_shift": 2
+    },
+    {
+      "cache_cell": "warm_worker_warm_storage",
+      "seed": 560107,
+      "arm_order": [
+        "C_kive_compact_fresh",
+        "D_kive_compact_persistent",
+        "E_kive_v5_selective_persistent",
+        "A_native_opt",
+        "B_kive_full_fresh"
+      ],
+      "rotation_shift": 2
+    },
+    {
+      "cache_cell": "cold_worker_cold_storage",
+      "seed": 560113,
+      "arm_order": [
+        "E_kive_v5_selective_persistent",
+        "A_native_opt",
+        "B_kive_full_fresh",
+        "C_kive_compact_fresh",
+        "D_kive_compact_persistent"
+      ],
+      "rotation_shift": 4
+    },
+    {
+      "cache_cell": "cold_worker_cold_storage",
+      "seed": 560109,
+      "arm_order": [
+        "D_kive_compact_persistent",
+        "E_kive_v5_selective_persistent",
+        "A_native_opt",
+        "B_kive_full_fresh",
+        "C_kive_compact_fresh"
+      ],
+      "rotation_shift": 3
+    },
+    {
+      "cache_cell": "warm_worker_warm_storage",
+      "seed": 560109,
+      "arm_order": [
+        "D_kive_compact_persistent",
+        "E_kive_v5_selective_persistent",
+        "A_native_opt",
+        "B_kive_full_fresh",
+        "C_kive_compact_fresh"
+      ],
+      "rotation_shift": 3
+    },
+    {
+      "cache_cell": "cold_worker_cold_storage",
+      "seed": 560101,
+      "arm_order": [
+        "A_native_opt",
+        "B_kive_full_fresh",
+        "C_kive_compact_fresh",
+        "D_kive_compact_persistent",
+        "E_kive_v5_selective_persistent"
+      ],
+      "rotation_shift": 0
+    },
+    {
+      "cache_cell": "warm_worker_warm_storage",
+      "seed": 560103,
+      "arm_order": [
+        "B_kive_full_fresh",
+        "C_kive_compact_fresh",
+        "D_kive_compact_persistent",
+        "E_kive_v5_selective_persistent",
+        "A_native_opt"
+      ],
+      "rotation_shift": 1
+    },
+    {
+      "cache_cell": "cold_worker_cold_storage",
+      "seed": 560103,
+      "arm_order": [
+        "B_kive_full_fresh",
+        "C_kive_compact_fresh",
+        "D_kive_compact_persistent",
+        "E_kive_v5_selective_persistent",
+        "A_native_opt"
+      ],
+      "rotation_shift": 1
+    },
+    {
+      "cache_cell": "warm_worker_warm_storage",
+      "seed": 560101,
+      "arm_order": [
+        "A_native_opt",
+        "B_kive_full_fresh",
+        "C_kive_compact_fresh",
+        "D_kive_compact_persistent",
+        "E_kive_v5_selective_persistent"
+      ],
+      "rotation_shift": 0
+    },
+    {
+      "cache_cell": "warm_worker_warm_storage",
+      "seed": 560113,
+      "arm_order": [
+        "E_kive_v5_selective_persistent",
+        "A_native_opt",
+        "B_kive_full_fresh",
+        "C_kive_compact_fresh",
+        "D_kive_compact_persistent"
+      ],
+      "rotation_shift": 4
+    }
+  ]
+}

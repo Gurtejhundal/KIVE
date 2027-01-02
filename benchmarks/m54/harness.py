@@ -486,7 +486,7 @@ def main() -> None:
     parser.add_argument("--audit-every-verified", action="store_true")
     parser.add_argument(
         "--policy",
-        choices=["python-flat-v3", "python-flat-v4"],
+        choices=["python-flat-v3", "python-flat-v4", "python-flat-v5"],
         default=None,
         help="Explicit oracle policy override (defaults to detected kive-mcp verifier_version)",
     )

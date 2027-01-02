@@ -16,8 +16,8 @@
 | M5.3.1 | [Identifier safety, measurement repair, attribution](docs/benchmarks/m5.3.1/README.md) | Merged (PR #3) |
 | M5.3.2 | [Persistence overhead investigation & optimization](docs/benchmarks/m5.3.2/README.md) | Merged (PR #4, `25889cc`; engine-level only) |
 | M5.4 | [Live 3B eval & real-world gap audit](docs/benchmarks/m5.4/README.md) · [protocol](docs/m5.4-protocol.md) | Merged (PR #5, `076d457`) |
-| M5.5 | [`KI-21` security, `python-flat-v4`, `KI-22` harness](docs/m5.5-capability-expansion.md) · [8-repo eval](docs/benchmarks/m5.5/README.md) | Complete locally on `m5.5-capability-expansion` (**unmerged**, awaiting review) |
-| M5.6 | Extend the offline attribution pilot to diverse workloads and approved inference | Planned |
+| M5.5 | [`KI-21` security, `python-flat-v4`, `KI-22` harness](docs/m5.5-capability-expansion.md) · [8-repo eval](docs/benchmarks/m5.5/README.md) | Merged (PR #6, `3e50d83`) |
+| M5.6 | [Selective symbol verification (`python-flat-v5`), `sensitive.rs` audit, live-eval prep](docs/m5.6-selective-verification.md) · [8-repo eval](docs/benchmarks/m5.6/README.md) | Complete locally on `m5.6-selective-verification` (**unpushed/unmerged**, awaiting review) |
 | M6 | Reliability, crash recovery, Windows handle lifecycle, concurrency & scaling | Planned |
 | M7 | Research evaluation and publication preparation | Planned |
 

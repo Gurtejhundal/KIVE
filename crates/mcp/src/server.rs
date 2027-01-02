@@ -664,8 +664,8 @@ impl ServerHandler for KiveMcpServer {
             )
             .with_instructions(format!(
                 "Read-only KIVE interface ({mode} mode, max_bytes={}). Target Python source is never executed. \
-                 Workspace selection is operator-controlled. Verified facts cover flat UTF-8 Python static integer \
-                 expressions only; unsupported, missing, cyclic, ambiguous or unprovable queries return status=unknown \
+                 Workspace selection is operator-controlled. Verified facts cover bounded UTF-8 Python static constants \
+                 and conservative selective symbol verification only; unsupported, missing, cyclic, ambiguous or unprovable queries return status=unknown \
                  without a value. Inspect provenance returns cache/edge diagnostics without exposing cached values.",
                 self.options.max_bytes
             ))
@@ -1103,9 +1103,9 @@ fn build_inspect_fact_tool(compact: bool, metrics: bool) -> Tool {
         ]
     });
     let desc = if compact {
-        "Verify module.NAME static integer declaration from current bytes with evidence, or status=unknown. Read-only on target source."
+        "Verify module.NAME static constant declaration from current bytes with evidence, or status=unknown. Read-only on target source."
     } else {
-        "Verify a module.NAME static integer declaration from current source bytes, returning the verified integer with complete source provenance and refresh diagnostics, or status=unknown without a value. Read-only with respect to target source; updates the private SQLite cache only when configured without --fresh."
+        "Verify a module.NAME static constant declaration from current source bytes, returning the verified typed value with complete source provenance and refresh diagnostics, or status=unknown without a value. Read-only with respect to target source; updates the private SQLite cache only when configured without --fresh."
     };
     Tool::new(
         TOOL_INSPECT_FACT,

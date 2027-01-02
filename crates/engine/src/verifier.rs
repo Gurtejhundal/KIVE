@@ -103,9 +103,17 @@ impl Expression {
                 }
             }
             "binary_operator" => {
+                let op_text = text(source, field(node, "operator")?);
                 self.emit(source, field(node, "left")?, depth + 1)?;
-                self.emit(source, field(node, "right")?, depth + 1)?;
-                match text(source, field(node, "operator")?) {
+                let right = field(node, "right")?;
+                self.emit(source, right, depth + 1)?;
+                if matches!(op_text, "//" | "%")
+                    && right.kind() == "integer"
+                    && parse_python_int(text(source, right)).ok() == Some(0)
+                {
+                    return Err("division by zero".into());
+                }
+                match op_text {
                     "+" => Op::Add,
                     "-" => Op::Sub,
                     "*" => Op::Mul,
@@ -261,6 +269,8 @@ struct Verifier<'a> {
     catalog: &'a Catalog<'a>,
     restricted: &'a BTreeMap<String, &'static str>,
     visiting: BTreeSet<String>,
+    checked_imports: BTreeSet<String>,
+    used_selective: bool,
     facts: &'a mut BTreeMap<String, Fact>,
     cache: Option<&'a Store<'a>>,
     evidence: Vec<Excerpt>,
@@ -281,6 +291,8 @@ pub fn inspect(
         catalog,
         restricted,
         visiting: BTreeSet::new(),
+        checked_imports: BTreeSet::new(),
+        used_selective: false,
         facts,
         cache,
         evidence: vec![],
@@ -289,7 +301,11 @@ pub fn inspect(
     };
     match verifier.binding(module, name, usize::MAX, 0) {
         Ok(value) => Ok(Response::Verified {
-            scope: value.scope_label(),
+            scope: if verifier.used_selective {
+                value.selective_scope_label()
+            } else {
+                value.scope_label()
+            },
             symbol: symbol.into(),
             value,
             evidence: verifier.evidence,
@@ -326,6 +342,54 @@ impl Verifier<'_> {
         None
     }
 
+    /// Verify every top-level module imported by `module` is present in the
+    /// workspace, unrestricted, and proven free of import-time side effects.
+    fn check_imports_pure(
+        &mut self,
+        module: &str,
+        depth: usize,
+        already_checked: Option<&str>,
+    ) -> Result<(), String> {
+        let Some(symbols) = self.catalog.get(module) else {
+            return Err(format!("missing or excluded module: {module}"));
+        };
+        let imported: Vec<String> = symbols
+            .analysis
+            .imports_modules
+            .iter()
+            .filter(|imp| already_checked != Some(imp.as_str()))
+            .cloned()
+            .collect();
+        for imp in imported {
+            if !self.checked_imports.insert(imp.clone()) {
+                continue;
+            }
+            self.visit(depth + 1, 1)?;
+            if let Some((path, reason)) = self.restricted_for_module(&imp) {
+                return Err(format!("RESTRICTED:{path}|{reason}"));
+            }
+            let imp_syms = self.catalog.get(imp.as_str()).ok_or_else(|| {
+                format!("import side effect risk: missing or external module {imp}")
+            })?;
+            if !imp_syms.analysis.static_module && !imp_syms.analysis.selective_eligible {
+                let why = imp_syms
+                    .analysis
+                    .abstain_reason
+                    .as_deref()
+                    .unwrap_or("non-static module");
+                return Err(format!(
+                    "import side effect risk in {} ({why})",
+                    imp_syms.rel_path
+                ));
+            }
+            if !imp_syms.analysis.static_module {
+                self.used_selective = true;
+            }
+            self.check_imports_pure(&imp, depth + 1, None)?;
+        }
+        Ok(())
+    }
+
     fn binding(
         &mut self,
         module: &str,
@@ -343,10 +407,26 @@ impl Verifier<'_> {
             .catalog
             .get(module)
             .ok_or_else(|| format!("missing or excluded module: {module}"))?;
-        if !symbols.analysis.static_module {
+        if !symbols.analysis.static_module && !symbols.analysis.selective_eligible {
+            let why = symbols
+                .analysis
+                .abstain_reason
+                .as_deref()
+                .unwrap_or("non-static module");
+            if why == "expression depth or traversal limit exceeded" {
+                return Err(why.to_owned());
+            }
             return Err(format!(
-                "unsupported or dynamic statement in {}",
+                "unsupported or dynamic statement in {} ({why})",
                 symbols.rel_path
+            ));
+        }
+        if !symbols.analysis.static_module {
+            self.used_selective = true;
+        }
+        if symbols.analysis.global_mutated.contains(name) {
+            return Err(format!(
+                "symbol may be mutated via global declaration: {key}"
             ));
         }
         let binding = symbols.unique(name)?;
@@ -365,6 +445,8 @@ impl Verifier<'_> {
         let (role, program): (&str, &[Op]) = match &binding.kind {
             Kind::Import(other, target) => {
                 inputs.push(self.binding(other, target, usize::MAX, depth + 1)?);
+                self.checked_imports.insert(other.clone());
+                self.check_imports_pure(module, depth, Some(other))?;
                 if self.cache.is_some() {
                     edges.push(format!("{other}.{target}"));
                 }
@@ -385,6 +467,7 @@ impl Verifier<'_> {
                         edges.push(format!("{module}.{input}"));
                     }
                 }
+                self.check_imports_pure(module, depth, None)?;
                 ("assignment", &expr.program)
             }
             Kind::Definition => return Err("expected a static constant binding".into()),

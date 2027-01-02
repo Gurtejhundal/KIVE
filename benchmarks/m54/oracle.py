@@ -22,7 +22,7 @@ MAX_VISITS = 4096
 I64_MIN = -(1 << 63)
 I64_MAX = (1 << 63) - 1
 SUPPORTED_OPS = (ast.Add, ast.Mult)
-SUPPORTED_POLICIES = ("python-flat-v3", "python-flat-v4")
+SUPPORTED_POLICIES = ("python-flat-v3", "python-flat-v4", "python-flat-v5")
 
 
 def normalize_policy(policy: str) -> str:
@@ -536,7 +536,7 @@ def build_lifecycle_scenarios(seed: int, policy: str = "python-flat-v3") -> list
             # Mirrors psf/requests src/requests/__version__.py hex literal semantics:
             # rejected under python-flat-v3, verified as 144386 under python-flat-v4+.
             "files": {"req_ver.py": "__build__ = 0x023402\n"},
-            "expect_status": "verified" if p == "python-flat-v4" else "unknown",
+            "expect_status": "verified" if p in ("python-flat-v4", "python-flat-v5") else "unknown",
         },
         {
             "step": 9,

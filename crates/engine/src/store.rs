@@ -10,7 +10,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub const VERSION: &str = "python-flat-v4/ts-0.27.3/python-0.25.0/values-v1";
+pub const VERSION: &str = "python-flat-v5/ts-0.27.3/python-0.25.0/selective-v1";
 const APPLICATION_ID: i64 = 0x4b453032;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,0 +1,21 @@
+{
+  "milestone": "M5.6",
+  "hash_mode": "lf_normalized",
+  "files": [
+    {
+      "path": "docs/benchmarks/m5.6/data/coverage_eval.json",
+      "bytes": 45755,
+      "sha256": "5ff580cf621c0b0322eab7aac891ddfc4e07b38ca61a7e5924921f15329ac517"
+    },
+    {
+      "path": "docs/benchmarks/m5.6/data/live_plan.json",
+      "bytes": 6071,
+      "sha256": "cdafc56bcc57fb33b6db6893cb501b8c2b0509d17409eaf98dc900f3675f278a"
+    },
+    {
+      "path": "docs/benchmarks/m5.6/README.md",
+      "bytes": 5143,
+      "sha256": "311e749f8cac39352d65b6c530b39e327b83e08be884df6dfea7ac0ff63983b0"
+    }
+  ]
+}
