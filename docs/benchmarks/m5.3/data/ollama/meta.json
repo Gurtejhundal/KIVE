@@ -1,0 +1,18 @@
+{
+  "milestone": "M5.3",
+  "model": "qwen2.5-coder:1.5b",
+  "model_digest": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+  "quantization": "Q4_K_M",
+  "options": {
+    "temperature": 0,
+    "seed": 20270503,
+    "num_predict": 96,
+    "num_ctx": 8192,
+    "num_thread": 6
+  },
+  "platform": "Windows-11-10.0.26300-SP0",
+  "binary": "target/release/kive-mcp.exe",
+  "binary_sha256": "ec6e52978e33f3cfc4c1b1fa9aa8e97c05feb3dc4ef02d95515a24d56e6d04d2",
+  "max_calls": 500,
+  "max_minutes": 90.0
+}

@@ -1,0 +1,256 @@
+{
+  "meta": {
+    "mode": "offline_mock_adapter_only",
+    "disclaimer": "Infrastructure validation only. Does NOT measure real AI tokens, costs, or LLM behavior.",
+    "seed": 20270101,
+    "trials": 3,
+    "task_count": 36,
+    "arms": [
+      "A_native",
+      "B_kive_fresh_scoped",
+      "C_kive_persistent_scoped",
+      "D_kive_adaptive_scoped",
+      "E_file_cache"
+    ],
+    "compact": false,
+    "budget_bytes": 16384,
+    "binary_profile": "release",
+    "binary_sha256": "7A2A27356C7A5A7D6B42EE8C27F4C2524AD7E2C8B34F339ACCACA9011F9622DA",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "cpus": 16
+  },
+  "disclaimer": "OFFLINE MOCK ADAPTER \u2014 INFRASTRUCTURE VALIDATION ONLY; NOT REAL AI PERFORMANCE.",
+  "arms": {
+    "A_native": {
+      "n": 108,
+      "task_correct_rate": 0.9444,
+      "evidence_correct_rate": 0.9444,
+      "stale_answer_count": 0,
+      "stale_answer_rate": 0.0,
+      "abstention_rate": 0.3056,
+      "coverage_supported_ratio": 0.8333,
+      "median_e2e_ms": 0.593,
+      "p95_e2e_ms": 1.979,
+      "median_verification_ms": null,
+      "mean_tool_calls": 30.944,
+      "mean_tool_def_bytes": 373,
+      "mean_tool_resp_bytes": 6581.7,
+      "total_source_bytes_read": 184929,
+      "total_parses": 3345,
+      "total_reused_facts": 0,
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "uncached_input_tokens": null,
+      "output_tokens": null,
+      "inference_cost_usd": null
+    },
+    "B_kive_fresh_scoped": {
+      "n": 108,
+      "task_correct_rate": 1.0,
+      "evidence_correct_rate": 1.0,
+      "stale_answer_count": 0,
+      "stale_answer_rate": 0.0,
+      "abstention_rate": 0.25,
+      "coverage_supported_ratio": 0.8333,
+      "median_e2e_ms": 1.527,
+      "p95_e2e_ms": 2.559,
+      "median_verification_ms": 1.484,
+      "mean_tool_calls": 1,
+      "mean_tool_def_bytes": 22454,
+      "mean_tool_resp_bytes": 3368.1,
+      "total_source_bytes_read": 34920,
+      "total_parses": 243,
+      "total_reused_facts": 0,
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "uncached_input_tokens": null,
+      "output_tokens": null,
+      "inference_cost_usd": null
+    },
+    "C_kive_persistent_scoped": {
+      "n": 108,
+      "task_correct_rate": 1.0,
+      "evidence_correct_rate": 1.0,
+      "stale_answer_count": 0,
+      "stale_answer_rate": 0.0,
+      "abstention_rate": 0.25,
+      "coverage_supported_ratio": 0.8333,
+      "median_e2e_ms": 6.008,
+      "p95_e2e_ms": 9.754,
+      "median_verification_ms": 5.978,
+      "mean_tool_calls": 1,
+      "mean_tool_def_bytes": 22454,
+      "mean_tool_resp_bytes": 3507.3,
+      "total_source_bytes_read": 34920,
+      "total_parses": 129,
+      "total_reused_facts": 264,
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "uncached_input_tokens": null,
+      "output_tokens": null,
+      "inference_cost_usd": null
+    },
+    "D_kive_adaptive_scoped": {
+      "n": 108,
+      "task_correct_rate": 1.0,
+      "evidence_correct_rate": 1.0,
+      "stale_answer_count": 0,
+      "stale_answer_rate": 0.0,
+      "abstention_rate": 0.25,
+      "coverage_supported_ratio": 0.8333,
+      "median_e2e_ms": 1.555,
+      "p95_e2e_ms": 3.004,
+      "median_verification_ms": 1.52,
+      "mean_tool_calls": 1,
+      "mean_tool_def_bytes": 22454,
+      "mean_tool_resp_bytes": 3385.6,
+      "total_source_bytes_read": 34920,
+      "total_parses": 243,
+      "total_reused_facts": 0,
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "uncached_input_tokens": null,
+      "output_tokens": null,
+      "inference_cost_usd": null
+    },
+    "E_file_cache": {
+      "n": 108,
+      "task_correct_rate": 0.9444,
+      "evidence_correct_rate": 0.9444,
+      "stale_answer_count": 0,
+      "stale_answer_rate": 0.0,
+      "abstention_rate": 0.3056,
+      "coverage_supported_ratio": 0.8333,
+      "median_e2e_ms": 0.558,
+      "p95_e2e_ms": 0.975,
+      "median_verification_ms": null,
+      "mean_tool_calls": 30.944,
+      "mean_tool_def_bytes": 373,
+      "mean_tool_resp_bytes": 6581.7,
+      "total_source_bytes_read": 184929,
+      "total_parses": 108,
+      "total_reused_facts": 3237,
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "uncached_input_tokens": null,
+      "output_tokens": null,
+      "inference_cost_usd": null
+    }
+  },
+  "paired_comparisons": {
+    "B_kive_fresh_scoped_minus_A_native": {
+      "pairs": 108,
+      "mean_e2e_ms_diff": -3.879,
+      "e2e_ms_ci95": [
+        -10.3269,
+        0.9833
+      ],
+      "mean_source_bytes_diff": -1389.0,
+      "source_bytes_ci95": [
+        -3301.0278,
+        43.1296
+      ],
+      "mean_parses_diff": -28.722,
+      "parses_ci95": [
+        -66.1759,
+        -0.6667
+      ],
+      "mean_correct_diff": 0.0556
+    },
+    "C_kive_persistent_scoped_minus_A_native": {
+      "pairs": 108,
+      "mean_e2e_ms_diff": 0.588,
+      "e2e_ms_ci95": [
+        -5.945,
+        5.5222
+      ],
+      "mean_source_bytes_diff": -1389.0,
+      "source_bytes_ci95": [
+        -3293.963,
+        42.9815
+      ],
+      "mean_parses_diff": -29.778,
+      "parses_ci95": [
+        -67.4907,
+        -1.4074
+      ],
+      "mean_correct_diff": 0.0556
+    },
+    "D_kive_adaptive_scoped_minus_A_native": {
+      "pairs": 108,
+      "mean_e2e_ms_diff": -3.792,
+      "e2e_ms_ci95": [
+        -10.237,
+        1.0659
+      ],
+      "mean_source_bytes_diff": -1389.0,
+      "source_bytes_ci95": [
+        -3292.8704,
+        41.6389
+      ],
+      "mean_parses_diff": -28.722,
+      "parses_ci95": [
+        -66.1852,
+        -0.6667
+      ],
+      "mean_correct_diff": 0.0556
+    },
+    "C_kive_persistent_scoped_minus_B_kive_fresh_scoped": {
+      "pairs": 108,
+      "mean_e2e_ms_diff": 4.467,
+      "e2e_ms_ci95": [
+        4.0657,
+        4.8542
+      ],
+      "mean_source_bytes_diff": 0.0,
+      "source_bytes_ci95": [
+        0.0,
+        0.0
+      ],
+      "mean_parses_diff": -1.056,
+      "parses_ci95": [
+        -1.4167,
+        -0.7778
+      ],
+      "mean_correct_diff": 0.0
+    },
+    "D_kive_adaptive_scoped_minus_C_kive_persistent_scoped": {
+      "pairs": 108,
+      "mean_e2e_ms_diff": -4.38,
+      "e2e_ms_ci95": [
+        -4.7953,
+        -3.9598
+      ],
+      "mean_source_bytes_diff": 0.0,
+      "source_bytes_ci95": [
+        0.0,
+        0.0
+      ],
+      "mean_parses_diff": 1.056,
+      "parses_ci95": [
+        0.7685,
+        1.4074
+      ],
+      "mean_correct_diff": 0.0
+    },
+    "C_kive_persistent_scoped_minus_E_file_cache": {
+      "pairs": 108,
+      "mean_e2e_ms_diff": 1.34,
+      "e2e_ms_ci95": [
+        -4.1948,
+        5.5883
+      ],
+      "mean_source_bytes_diff": -1389.0,
+      "source_bytes_ci95": [
+        -3292.2685,
+        41.7778
+      ],
+      "mean_parses_diff": 0.194,
+      "parses_ci95": [
+        0.0556,
+        0.3519
+      ],
+      "mean_correct_diff": 0.0556
+    }
+  }
+}

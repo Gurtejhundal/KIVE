@@ -1,0 +1,1146 @@
+{
+  "platform": "Windows-11-10.0.26300-SP0",
+  "cpus": 16,
+  "binary_bytes": 18363294,
+  "communication": {
+    "native_baseline_tool_def_bytes": 373,
+    "profiles": {
+      "default": {
+        "tools_list_wire_bytes": 22261,
+        "output_schema_bytes": 19145,
+        "model_facing_tool_def_bytes": 2515,
+        "instructions_bytes": 394,
+        "fact_call_args_bytes": 32,
+        "fact_wire_bytes": 3211,
+        "fact_model_payload_bytes": 1460,
+        "est_model_def_tokens_div4": 628.8,
+        "est_fact_tokens_div4": 365.0,
+        "provider_reported_tokens": null,
+        "provider_cost_usd": null
+      },
+      "compact": {
+        "tools_list_wire_bytes": 9514,
+        "output_schema_bytes": 6820,
+        "model_facing_tool_def_bytes": 2093,
+        "instructions_bytes": 394,
+        "fact_call_args_bytes": 32,
+        "fact_wire_bytes": 2195,
+        "fact_model_payload_bytes": 984,
+        "est_model_def_tokens_div4": 523.2,
+        "est_fact_tokens_div4": 246.0,
+        "provider_reported_tokens": null,
+        "provider_cost_usd": null
+      },
+      "minimal": {
+        "tools_list_wire_bytes": 676,
+        "output_schema_bytes": 0,
+        "model_facing_tool_def_bytes": 512,
+        "instructions_bytes": 72,
+        "fact_call_args_bytes": 27,
+        "fact_wire_bytes": 145,
+        "fact_model_payload_bytes": 45,
+        "evidence_call_args_bytes": 19,
+        "evidence_wire_bytes": 964,
+        "evidence_model_payload_bytes": 778,
+        "combined_2turn_payload_bytes": 823,
+        "combined_2turn_wire_bytes": 1109,
+        "est_model_def_tokens_div4": 128.0,
+        "est_fact_tokens_div4": 11.2,
+        "est_evidence_tokens_div4": 194.5,
+        "provider_reported_tokens": null,
+        "provider_cost_usd": null
+      }
+    },
+    "break_even_evidence_fetch": [
+      {
+        "turns": 1,
+        "evidence_fetch_rate": 0.0,
+        "compact_bytes_cached_schema": 3471,
+        "minimal_bytes_cached_schema": 629.0,
+        "default_bytes_cached_schema": 4369,
+        "minimal_extra_turns": 0.0
+      },
+      {
+        "turns": 1,
+        "evidence_fetch_rate": 0.25,
+        "compact_bytes_cached_schema": 3471,
+        "minimal_bytes_cached_schema": 823.5,
+        "default_bytes_cached_schema": 4369,
+        "minimal_extra_turns": 0.25
+      },
+      {
+        "turns": 1,
+        "evidence_fetch_rate": 0.5,
+        "compact_bytes_cached_schema": 3471,
+        "minimal_bytes_cached_schema": 1018.0,
+        "default_bytes_cached_schema": 4369,
+        "minimal_extra_turns": 0.5
+      },
+      {
+        "turns": 1,
+        "evidence_fetch_rate": 1.0,
+        "compact_bytes_cached_schema": 3471,
+        "minimal_bytes_cached_schema": 1407.0,
+        "default_bytes_cached_schema": 4369,
+        "minimal_extra_turns": 1.0
+      },
+      {
+        "turns": 5,
+        "evidence_fetch_rate": 0.0,
+        "compact_bytes_cached_schema": 7407,
+        "minimal_bytes_cached_schema": 809.0,
+        "default_bytes_cached_schema": 10209,
+        "minimal_extra_turns": 0.0
+      },
+      {
+        "turns": 5,
+        "evidence_fetch_rate": 0.25,
+        "compact_bytes_cached_schema": 7407,
+        "minimal_bytes_cached_schema": 1781.5,
+        "default_bytes_cached_schema": 10209,
+        "minimal_extra_turns": 1.25
+      },
+      {
+        "turns": 5,
+        "evidence_fetch_rate": 0.5,
+        "compact_bytes_cached_schema": 7407,
+        "minimal_bytes_cached_schema": 2754.0,
+        "default_bytes_cached_schema": 10209,
+        "minimal_extra_turns": 2.5
+      },
+      {
+        "turns": 5,
+        "evidence_fetch_rate": 1.0,
+        "compact_bytes_cached_schema": 7407,
+        "minimal_bytes_cached_schema": 4699.0,
+        "default_bytes_cached_schema": 10209,
+        "minimal_extra_turns": 5.0
+      },
+      {
+        "turns": 10,
+        "evidence_fetch_rate": 0.0,
+        "compact_bytes_cached_schema": 12327,
+        "minimal_bytes_cached_schema": 1034.0,
+        "default_bytes_cached_schema": 17509,
+        "minimal_extra_turns": 0.0
+      },
+      {
+        "turns": 10,
+        "evidence_fetch_rate": 0.25,
+        "compact_bytes_cached_schema": 12327,
+        "minimal_bytes_cached_schema": 2979.0,
+        "default_bytes_cached_schema": 17509,
+        "minimal_extra_turns": 2.5
+      },
+      {
+        "turns": 10,
+        "evidence_fetch_rate": 0.5,
+        "compact_bytes_cached_schema": 12327,
+        "minimal_bytes_cached_schema": 4924.0,
+        "default_bytes_cached_schema": 17509,
+        "minimal_extra_turns": 5.0
+      },
+      {
+        "turns": 10,
+        "evidence_fetch_rate": 1.0,
+        "compact_bytes_cached_schema": 12327,
+        "minimal_bytes_cached_schema": 8814.0,
+        "default_bytes_cached_schema": 17509,
+        "minimal_extra_turns": 10.0
+      },
+      {
+        "turns": 20,
+        "evidence_fetch_rate": 0.0,
+        "compact_bytes_cached_schema": 22167,
+        "minimal_bytes_cached_schema": 1484.0,
+        "default_bytes_cached_schema": 32109,
+        "minimal_extra_turns": 0.0
+      },
+      {
+        "turns": 20,
+        "evidence_fetch_rate": 0.25,
+        "compact_bytes_cached_schema": 22167,
+        "minimal_bytes_cached_schema": 5374.0,
+        "default_bytes_cached_schema": 32109,
+        "minimal_extra_turns": 5.0
+      },
+      {
+        "turns": 20,
+        "evidence_fetch_rate": 0.5,
+        "compact_bytes_cached_schema": 22167,
+        "minimal_bytes_cached_schema": 9264.0,
+        "default_bytes_cached_schema": 32109,
+        "minimal_extra_turns": 10.0
+      },
+      {
+        "turns": 20,
+        "evidence_fetch_rate": 1.0,
+        "compact_bytes_cached_schema": 22167,
+        "minimal_bytes_cached_schema": 17044.0,
+        "default_bytes_cached_schema": 32109,
+        "minimal_extra_turns": 20.0
+      }
+    ]
+  },
+  "breakeven": [
+    {
+      "assignments": 1,
+      "mode": "fresh_scoped",
+      "cold_ms": 2.684,
+      "warm_median_ms": 1.817,
+      "warm_p95_ms": 2.435,
+      "warm_p99_ms": 2.435,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 1,
+      "mode": "persistent_scoped",
+      "cold_ms": 14.843,
+      "warm_median_ms": 3.711,
+      "warm_p95_ms": 5.366,
+      "warm_p99_ms": 5.366,
+      "db_bytes": 45056
+    },
+    {
+      "assignments": 1,
+      "mode": "auto_scoped",
+      "cold_ms": 2.301,
+      "warm_median_ms": 1.837,
+      "warm_p95_ms": 2.536,
+      "warm_p99_ms": 2.536,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 1,
+      "mode": "memory_scoped",
+      "cold_ms": 2.411,
+      "warm_median_ms": 1.687,
+      "warm_p95_ms": 2.57,
+      "warm_p99_ms": 2.57,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 1,
+      "mode": "tiered_scoped",
+      "cold_ms": 2.595,
+      "warm_median_ms": 1.852,
+      "warm_p95_ms": 2.501,
+      "warm_p99_ms": 2.501,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 1,
+      "mode": "minimal_tiered",
+      "cold_ms": 2.782,
+      "warm_median_ms": 1.69,
+      "warm_p95_ms": 2.398,
+      "warm_p99_ms": 2.398,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 50,
+      "mode": "fresh_scoped",
+      "cold_ms": 2.886,
+      "warm_median_ms": 2.269,
+      "warm_p95_ms": 4.457,
+      "warm_p99_ms": 4.457,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 50,
+      "mode": "persistent_scoped",
+      "cold_ms": 14.632,
+      "warm_median_ms": 3.687,
+      "warm_p95_ms": 4.7,
+      "warm_p99_ms": 4.7,
+      "db_bytes": 53248
+    },
+    {
+      "assignments": 50,
+      "mode": "auto_scoped",
+      "cold_ms": 2.711,
+      "warm_median_ms": 2.351,
+      "warm_p95_ms": 2.926,
+      "warm_p99_ms": 2.926,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 50,
+      "mode": "memory_scoped",
+      "cold_ms": 2.741,
+      "warm_median_ms": 1.85,
+      "warm_p95_ms": 2.572,
+      "warm_p99_ms": 2.572,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 50,
+      "mode": "tiered_scoped",
+      "cold_ms": 3.119,
+      "warm_median_ms": 1.923,
+      "warm_p95_ms": 2.317,
+      "warm_p99_ms": 2.317,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 50,
+      "mode": "minimal_tiered",
+      "cold_ms": 3.627,
+      "warm_median_ms": 1.695,
+      "warm_p95_ms": 2.35,
+      "warm_p99_ms": 2.35,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 100,
+      "mode": "fresh_scoped",
+      "cold_ms": 3.143,
+      "warm_median_ms": 2.601,
+      "warm_p95_ms": 3.746,
+      "warm_p99_ms": 3.746,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 100,
+      "mode": "persistent_scoped",
+      "cold_ms": 26.512,
+      "warm_median_ms": 3.732,
+      "warm_p95_ms": 4.907,
+      "warm_p99_ms": 4.907,
+      "db_bytes": 61440
+    },
+    {
+      "assignments": 100,
+      "mode": "auto_scoped",
+      "cold_ms": 3.182,
+      "warm_median_ms": 2.627,
+      "warm_p95_ms": 3.667,
+      "warm_p99_ms": 3.667,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 100,
+      "mode": "memory_scoped",
+      "cold_ms": 3.173,
+      "warm_median_ms": 1.879,
+      "warm_p95_ms": 2.513,
+      "warm_p99_ms": 2.513,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 100,
+      "mode": "tiered_scoped",
+      "cold_ms": 4.308,
+      "warm_median_ms": 1.853,
+      "warm_p95_ms": 2.124,
+      "warm_p99_ms": 2.124,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 100,
+      "mode": "minimal_tiered",
+      "cold_ms": 3.361,
+      "warm_median_ms": 1.766,
+      "warm_p95_ms": 2.801,
+      "warm_p99_ms": 2.801,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 200,
+      "mode": "fresh_scoped",
+      "cold_ms": 5.669,
+      "warm_median_ms": 3.402,
+      "warm_p95_ms": 4.872,
+      "warm_p99_ms": 4.872,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 200,
+      "mode": "persistent_scoped",
+      "cold_ms": 19.497,
+      "warm_median_ms": 3.902,
+      "warm_p95_ms": 5.501,
+      "warm_p99_ms": 5.501,
+      "db_bytes": 77824
+    },
+    {
+      "assignments": 200,
+      "mode": "auto_scoped",
+      "cold_ms": 4.271,
+      "warm_median_ms": 4.052,
+      "warm_p95_ms": 7.293,
+      "warm_p99_ms": 7.293,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 200,
+      "mode": "memory_scoped",
+      "cold_ms": 3.852,
+      "warm_median_ms": 1.841,
+      "warm_p95_ms": 2.574,
+      "warm_p99_ms": 2.574,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 200,
+      "mode": "tiered_scoped",
+      "cold_ms": 4.873,
+      "warm_median_ms": 1.843,
+      "warm_p95_ms": 2.358,
+      "warm_p99_ms": 2.358,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 200,
+      "mode": "minimal_tiered",
+      "cold_ms": 4.058,
+      "warm_median_ms": 1.76,
+      "warm_p95_ms": 2.11,
+      "warm_p99_ms": 2.11,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 350,
+      "mode": "fresh_scoped",
+      "cold_ms": 5.494,
+      "warm_median_ms": 4.285,
+      "warm_p95_ms": 5.621,
+      "warm_p99_ms": 5.621,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 350,
+      "mode": "persistent_scoped",
+      "cold_ms": 13.776,
+      "warm_median_ms": 4.387,
+      "warm_p95_ms": 7.123,
+      "warm_p99_ms": 7.123,
+      "db_bytes": 102400
+    },
+    {
+      "assignments": 350,
+      "mode": "auto_scoped",
+      "cold_ms": 4.712,
+      "warm_median_ms": 4.314,
+      "warm_p95_ms": 5.994,
+      "warm_p99_ms": 5.994,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 350,
+      "mode": "memory_scoped",
+      "cold_ms": 8.907,
+      "warm_median_ms": 1.78,
+      "warm_p95_ms": 3.704,
+      "warm_p99_ms": 3.704,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 350,
+      "mode": "tiered_scoped",
+      "cold_ms": 4.963,
+      "warm_median_ms": 1.848,
+      "warm_p95_ms": 2.626,
+      "warm_p99_ms": 2.626,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 350,
+      "mode": "minimal_tiered",
+      "cold_ms": 5.023,
+      "warm_median_ms": 1.609,
+      "warm_p95_ms": 2.225,
+      "warm_p99_ms": 2.225,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 500,
+      "mode": "fresh_scoped",
+      "cold_ms": 6.0,
+      "warm_median_ms": 5.419,
+      "warm_p95_ms": 8.906,
+      "warm_p99_ms": 8.906,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 500,
+      "mode": "persistent_scoped",
+      "cold_ms": 28.959,
+      "warm_median_ms": 4.392,
+      "warm_p95_ms": 5.455,
+      "warm_p99_ms": 5.455,
+      "db_bytes": 131072
+    },
+    {
+      "assignments": 500,
+      "mode": "auto_scoped",
+      "cold_ms": 9.603,
+      "warm_median_ms": 4.558,
+      "warm_p95_ms": 14.559,
+      "warm_p99_ms": 14.559,
+      "db_bytes": 131072
+    },
+    {
+      "assignments": 500,
+      "mode": "memory_scoped",
+      "cold_ms": 6.8,
+      "warm_median_ms": 1.773,
+      "warm_p95_ms": 2.476,
+      "warm_p99_ms": 2.476,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 500,
+      "mode": "tiered_scoped",
+      "cold_ms": 6.509,
+      "warm_median_ms": 1.82,
+      "warm_p95_ms": 10.983,
+      "warm_p99_ms": 10.983,
+      "db_bytes": 131072
+    },
+    {
+      "assignments": 500,
+      "mode": "minimal_tiered",
+      "cold_ms": 6.203,
+      "warm_median_ms": 1.799,
+      "warm_p95_ms": 10.967,
+      "warm_p99_ms": 10.967,
+      "db_bytes": 131072
+    },
+    {
+      "assignments": 1000,
+      "mode": "fresh_scoped",
+      "cold_ms": 9.522,
+      "warm_median_ms": 9.051,
+      "warm_p95_ms": 10.395,
+      "warm_p99_ms": 10.395,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 1000,
+      "mode": "persistent_scoped",
+      "cold_ms": 23.034,
+      "warm_median_ms": 5.44,
+      "warm_p95_ms": 8.274,
+      "warm_p99_ms": 8.274,
+      "db_bytes": 217088
+    },
+    {
+      "assignments": 1000,
+      "mode": "auto_scoped",
+      "cold_ms": 10.033,
+      "warm_median_ms": 5.436,
+      "warm_p95_ms": 33.689,
+      "warm_p99_ms": 33.689,
+      "db_bytes": 217088
+    },
+    {
+      "assignments": 1000,
+      "mode": "memory_scoped",
+      "cold_ms": 9.78,
+      "warm_median_ms": 1.896,
+      "warm_p95_ms": 2.392,
+      "warm_p99_ms": 2.392,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 1000,
+      "mode": "tiered_scoped",
+      "cold_ms": 9.366,
+      "warm_median_ms": 1.791,
+      "warm_p95_ms": 26.575,
+      "warm_p99_ms": 26.575,
+      "db_bytes": 217088
+    },
+    {
+      "assignments": 1000,
+      "mode": "minimal_tiered",
+      "cold_ms": 8.694,
+      "warm_median_ms": 1.922,
+      "warm_p95_ms": 12.373,
+      "warm_p99_ms": 12.373,
+      "db_bytes": 217088
+    },
+    {
+      "assignments": 2000,
+      "mode": "fresh_scoped",
+      "cold_ms": 16.968,
+      "warm_median_ms": 15.548,
+      "warm_p95_ms": 21.226,
+      "warm_p99_ms": 21.226,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 2000,
+      "mode": "persistent_scoped",
+      "cold_ms": 27.329,
+      "warm_median_ms": 6.899,
+      "warm_p95_ms": 8.308,
+      "warm_p99_ms": 8.308,
+      "db_bytes": 397312
+    },
+    {
+      "assignments": 2000,
+      "mode": "auto_scoped",
+      "cold_ms": 17.199,
+      "warm_median_ms": 7.078,
+      "warm_p95_ms": 40.61,
+      "warm_p99_ms": 40.61,
+      "db_bytes": 397312
+    },
+    {
+      "assignments": 2000,
+      "mode": "memory_scoped",
+      "cold_ms": 15.262,
+      "warm_median_ms": 1.874,
+      "warm_p95_ms": 3.057,
+      "warm_p99_ms": 3.057,
+      "db_bytes": 0
+    },
+    {
+      "assignments": 2000,
+      "mode": "tiered_scoped",
+      "cold_ms": 16.102,
+      "warm_median_ms": 1.9,
+      "warm_p95_ms": 15.849,
+      "warm_p99_ms": 15.849,
+      "db_bytes": 397312
+    },
+    {
+      "assignments": 2000,
+      "mode": "minimal_tiered",
+      "cold_ms": 16.854,
+      "warm_median_ms": 1.857,
+      "warm_p95_ms": 16.386,
+      "warm_p99_ms": 16.386,
+      "db_bytes": 397312
+    }
+  ],
+  "scaling": [
+    {
+      "workload": "sparse_10",
+      "files": 10,
+      "mode": "fresh_scoped",
+      "median_ms": 1.855,
+      "p95_ms": 3.011
+    },
+    {
+      "workload": "sparse_10",
+      "files": 10,
+      "mode": "persistent_scoped",
+      "median_ms": 3.445,
+      "p95_ms": 3.912
+    },
+    {
+      "workload": "sparse_10",
+      "files": 10,
+      "mode": "memory_scoped",
+      "median_ms": 2.178,
+      "p95_ms": 2.628
+    },
+    {
+      "workload": "sparse_10",
+      "files": 10,
+      "mode": "tiered_scoped",
+      "median_ms": 1.725,
+      "p95_ms": 1.981
+    },
+    {
+      "workload": "sparse_100",
+      "files": 100,
+      "mode": "fresh_scoped",
+      "median_ms": 2.023,
+      "p95_ms": 2.429
+    },
+    {
+      "workload": "sparse_100",
+      "files": 100,
+      "mode": "persistent_scoped",
+      "median_ms": 3.71,
+      "p95_ms": 4.614
+    },
+    {
+      "workload": "sparse_100",
+      "files": 100,
+      "mode": "memory_scoped",
+      "median_ms": 2.05,
+      "p95_ms": 2.281
+    },
+    {
+      "workload": "sparse_100",
+      "files": 100,
+      "mode": "tiered_scoped",
+      "median_ms": 1.917,
+      "p95_ms": 2.126
+    },
+    {
+      "workload": "sparse_1000",
+      "files": 1000,
+      "mode": "fresh_scoped",
+      "median_ms": 3.044,
+      "p95_ms": 4.216
+    },
+    {
+      "workload": "sparse_1000",
+      "files": 1000,
+      "mode": "persistent_scoped",
+      "median_ms": 4.435,
+      "p95_ms": 5.928
+    },
+    {
+      "workload": "sparse_1000",
+      "files": 1000,
+      "mode": "memory_scoped",
+      "median_ms": 2.573,
+      "p95_ms": 2.97
+    },
+    {
+      "workload": "sparse_1000",
+      "files": 1000,
+      "mode": "tiered_scoped",
+      "median_ms": 2.868,
+      "p95_ms": 5.363
+    },
+    {
+      "workload": "sparse_10000",
+      "files": 10000,
+      "mode": "fresh_scoped",
+      "median_ms": 10.392,
+      "p95_ms": 11.48
+    },
+    {
+      "workload": "sparse_10000",
+      "files": 10000,
+      "mode": "persistent_scoped",
+      "median_ms": 12.742,
+      "p95_ms": 13.977
+    },
+    {
+      "workload": "sparse_10000",
+      "files": 10000,
+      "mode": "memory_scoped",
+      "median_ms": 11.374,
+      "p95_ms": 16.118
+    },
+    {
+      "workload": "sparse_10000",
+      "files": 10000,
+      "mode": "tiered_scoped",
+      "median_ms": 9.67,
+      "p95_ms": 10.293
+    },
+    {
+      "workload": "dense_10",
+      "files": 10,
+      "mode": "fresh_scoped",
+      "median_ms": 5.531,
+      "p95_ms": 6.29
+    },
+    {
+      "workload": "dense_10",
+      "files": 10,
+      "mode": "persistent_scoped",
+      "median_ms": 7.048,
+      "p95_ms": 8.159
+    },
+    {
+      "workload": "dense_10",
+      "files": 10,
+      "mode": "memory_scoped",
+      "median_ms": 5.362,
+      "p95_ms": 6.406
+    },
+    {
+      "workload": "dense_10",
+      "files": 10,
+      "mode": "tiered_scoped",
+      "median_ms": 5.08,
+      "p95_ms": 6.319
+    }
+  ],
+  "heldout": {
+    "heldout_seeds": [
+      741293,
+      319547
+    ],
+    "rows": [
+      {
+        "edit_regime": "no_edit",
+        "seed": 741293,
+        "assignments": 600,
+        "mode": "fresh_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 5.972,
+        "total_ms": 255.38,
+        "db_bytes": 0
+      },
+      {
+        "edit_regime": "no_edit",
+        "seed": 741293,
+        "assignments": 600,
+        "mode": "persistent_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 4.723,
+        "total_ms": 208.22,
+        "db_bytes": 147456
+      },
+      {
+        "edit_regime": "no_edit",
+        "seed": 741293,
+        "assignments": 600,
+        "mode": "memory_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 1.886,
+        "total_ms": 84.34,
+        "db_bytes": 0
+      },
+      {
+        "edit_regime": "no_edit",
+        "seed": 741293,
+        "assignments": 600,
+        "mode": "tiered_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 1.919,
+        "total_ms": 111.25,
+        "db_bytes": 147456
+      },
+      {
+        "edit_regime": "no_edit",
+        "seed": 319547,
+        "assignments": 100,
+        "mode": "fresh_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 2.577,
+        "total_ms": 105.27,
+        "db_bytes": 0
+      },
+      {
+        "edit_regime": "no_edit",
+        "seed": 319547,
+        "assignments": 100,
+        "mode": "persistent_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 3.682,
+        "total_ms": 168.07,
+        "db_bytes": 61440
+      },
+      {
+        "edit_regime": "no_edit",
+        "seed": 319547,
+        "assignments": 100,
+        "mode": "memory_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 1.806,
+        "total_ms": 76.68,
+        "db_bytes": 0
+      },
+      {
+        "edit_regime": "no_edit",
+        "seed": 319547,
+        "assignments": 100,
+        "mode": "tiered_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 1.772,
+        "total_ms": 73.92,
+        "db_bytes": 0
+      },
+      {
+        "edit_regime": "infrequent_10pct",
+        "seed": 741293,
+        "assignments": 600,
+        "mode": "fresh_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 5.802,
+        "total_ms": 241.25,
+        "db_bytes": 0
+      },
+      {
+        "edit_regime": "infrequent_10pct",
+        "seed": 741293,
+        "assignments": 600,
+        "mode": "persistent_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 4.729,
+        "total_ms": 255.64,
+        "db_bytes": 147456
+      },
+      {
+        "edit_regime": "infrequent_10pct",
+        "seed": 741293,
+        "assignments": 600,
+        "mode": "memory_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 1.887,
+        "total_ms": 98.64,
+        "db_bytes": 0
+      },
+      {
+        "edit_regime": "infrequent_10pct",
+        "seed": 741293,
+        "assignments": 600,
+        "mode": "tiered_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 1.887,
+        "total_ms": 115.94,
+        "db_bytes": 147456
+      },
+      {
+        "edit_regime": "infrequent_10pct",
+        "seed": 319547,
+        "assignments": 100,
+        "mode": "fresh_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 2.711,
+        "total_ms": 111.29,
+        "db_bytes": 0
+      },
+      {
+        "edit_regime": "infrequent_10pct",
+        "seed": 319547,
+        "assignments": 100,
+        "mode": "persistent_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 4.089,
+        "total_ms": 224.62,
+        "db_bytes": 61440
+      },
+      {
+        "edit_regime": "infrequent_10pct",
+        "seed": 319547,
+        "assignments": 100,
+        "mode": "memory_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 1.86,
+        "total_ms": 81.52,
+        "db_bytes": 0
+      },
+      {
+        "edit_regime": "infrequent_10pct",
+        "seed": 319547,
+        "assignments": 100,
+        "mode": "tiered_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 1.901,
+        "total_ms": 90.76,
+        "db_bytes": 0
+      },
+      {
+        "edit_regime": "every_query_100pct",
+        "seed": 741293,
+        "assignments": 600,
+        "mode": "fresh_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 6.115,
+        "total_ms": 256.09,
+        "db_bytes": 0
+      },
+      {
+        "edit_regime": "every_query_100pct",
+        "seed": 741293,
+        "assignments": 600,
+        "mode": "persistent_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 14.314,
+        "total_ms": 616.14,
+        "db_bytes": 147456
+      },
+      {
+        "edit_regime": "every_query_100pct",
+        "seed": 741293,
+        "assignments": 600,
+        "mode": "memory_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 5.259,
+        "total_ms": 200.11,
+        "db_bytes": 0
+      },
+      {
+        "edit_regime": "every_query_100pct",
+        "seed": 741293,
+        "assignments": 600,
+        "mode": "tiered_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 5.868,
+        "total_ms": 209.37,
+        "db_bytes": 0
+      },
+      {
+        "edit_regime": "every_query_100pct",
+        "seed": 319547,
+        "assignments": 100,
+        "mode": "fresh_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 2.514,
+        "total_ms": 104.19,
+        "db_bytes": 0
+      },
+      {
+        "edit_regime": "every_query_100pct",
+        "seed": 319547,
+        "assignments": 100,
+        "mode": "persistent_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 8.123,
+        "total_ms": 336.34,
+        "db_bytes": 61440
+      },
+      {
+        "edit_regime": "every_query_100pct",
+        "seed": 319547,
+        "assignments": 100,
+        "mode": "memory_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 2.341,
+        "total_ms": 92.22,
+        "db_bytes": 0
+      },
+      {
+        "edit_regime": "every_query_100pct",
+        "seed": 319547,
+        "assignments": 100,
+        "mode": "tiered_scoped",
+        "queries": 40,
+        "stale_count": 0,
+        "median_ms": 2.893,
+        "total_ms": 114.83,
+        "db_bytes": 0
+      }
+    ]
+  },
+  "concurrency": [
+    {
+      "mode": "fresh_scoped",
+      "concurrency": 1,
+      "median_batch_ms": 4.809,
+      "median_req_per_sec": 207.9
+    },
+    {
+      "mode": "fresh_scoped",
+      "concurrency": 4,
+      "median_batch_ms": 8.595,
+      "median_req_per_sec": 465.4
+    },
+    {
+      "mode": "fresh_scoped",
+      "concurrency": 8,
+      "median_batch_ms": 14.214,
+      "median_req_per_sec": 562.8
+    },
+    {
+      "mode": "fresh_scoped",
+      "concurrency": 16,
+      "median_batch_ms": 25.457,
+      "median_req_per_sec": 628.5
+    },
+    {
+      "mode": "memory_scoped",
+      "concurrency": 1,
+      "median_batch_ms": 2.317,
+      "median_req_per_sec": 431.5
+    },
+    {
+      "mode": "memory_scoped",
+      "concurrency": 4,
+      "median_batch_ms": 4.884,
+      "median_req_per_sec": 819.0
+    },
+    {
+      "mode": "memory_scoped",
+      "concurrency": 8,
+      "median_batch_ms": 8.985,
+      "median_req_per_sec": 890.4
+    },
+    {
+      "mode": "memory_scoped",
+      "concurrency": 16,
+      "median_batch_ms": 16.472,
+      "median_req_per_sec": 971.3
+    },
+    {
+      "mode": "tiered_scoped",
+      "concurrency": 1,
+      "median_batch_ms": 2.532,
+      "median_req_per_sec": 394.9
+    },
+    {
+      "mode": "tiered_scoped",
+      "concurrency": 4,
+      "median_batch_ms": 4.185,
+      "median_req_per_sec": 955.8
+    },
+    {
+      "mode": "tiered_scoped",
+      "concurrency": 8,
+      "median_batch_ms": 8.424,
+      "median_req_per_sec": 949.7
+    },
+    {
+      "mode": "tiered_scoped",
+      "concurrency": 16,
+      "median_batch_ms": 16.619,
+      "median_req_per_sec": 962.8
+    },
+    {
+      "mode": "persistent_scoped",
+      "concurrency": 1,
+      "median_batch_ms": 5.092,
+      "median_req_per_sec": 196.4
+    },
+    {
+      "mode": "persistent_scoped",
+      "concurrency": 4,
+      "median_batch_ms": 20.065,
+      "median_req_per_sec": 199.4
+    },
+    {
+      "mode": "persistent_scoped",
+      "concurrency": 8,
+      "median_batch_ms": 41.017,
+      "median_req_per_sec": 195.0
+    },
+    {
+      "mode": "persistent_scoped",
+      "concurrency": 16,
+      "median_batch_ms": 77.558,
+      "median_req_per_sec": 206.3
+    }
+  ],
+  "real_python_repo": {
+    "files": [
+      "adapters.py",
+      "analyze.py",
+      "runner.py",
+      "tasks.py"
+    ],
+    "search_status": "source",
+    "search_wire_bytes": 1234,
+    "search_ms": 22.914,
+    "fact_status": "unknown",
+    "fact_reason": "unsupported or dynamic statement in analyze.py",
+    "fact_wire_bytes": 175,
+    "fact_ms": 2.76
+  }
+}

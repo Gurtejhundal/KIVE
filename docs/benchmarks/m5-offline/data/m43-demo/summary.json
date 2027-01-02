@@ -1,0 +1,348 @@
+{
+  "meta": {
+    "mode": "offline_mock_adapter_only",
+    "disclaimer": "Infrastructure validation only. Does NOT measure real AI tokens, costs, or LLM behavior.",
+    "seed": 20270101,
+    "trials": 3,
+    "task_count": 36,
+    "arms": [
+      "A_native",
+      "B_kive_fresh_scoped",
+      "C_kive_persistent_scoped",
+      "D_kive_adaptive_scoped",
+      "E_file_cache",
+      "F_kive_minimal_tiered"
+    ],
+    "compact": false,
+    "budget_bytes": 16384,
+    "binary_profile": "release",
+    "binary_sha256": "BCE0587E95B27B3C87F23EE637BE64B66F9680941C63EA29B4DB42E637045086",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "cpus": 16
+  },
+  "disclaimer": "OFFLINE MOCK ADAPTER \u2014 INFRASTRUCTURE VALIDATION ONLY; NOT REAL AI PERFORMANCE. est_*_tokens_div4 fields are rough char-ratio estimates, NOT provider-billed tokens.",
+  "arms": {
+    "A_native": {
+      "n": 108,
+      "task_correct_rate": 0.9444,
+      "general_correct_rate": 1.0,
+      "provenance_correct_rate": 0.0,
+      "evidence_correct_rate": 0.9444,
+      "stale_answer_count": 0,
+      "stale_answer_rate": 0.0,
+      "abstention_rate": 0.3056,
+      "coverage_supported_ratio": 0.8333,
+      "median_e2e_ms": 0.653,
+      "p95_e2e_ms": 1.885,
+      "p99_e2e_ms": 22.579,
+      "median_verification_ms": null,
+      "mean_tool_calls": 1.944,
+      "mean_tool_def_wire_bytes": 373,
+      "mean_tool_def_model_bytes": 373,
+      "mean_tool_resp_wire_bytes": 6581.7,
+      "mean_tool_resp_model_bytes": 6581.7,
+      "est_tool_def_tokens_div4": 93.2,
+      "est_tool_resp_tokens_div4": 1645.4,
+      "total_source_bytes_read": 17736,
+      "total_parses": 213,
+      "total_reused_facts": 0,
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "uncached_input_tokens": null,
+      "output_tokens": null,
+      "inference_cost_usd": null
+    },
+    "B_kive_fresh_scoped": {
+      "n": 108,
+      "task_correct_rate": 1.0,
+      "general_correct_rate": 1.0,
+      "provenance_correct_rate": 1.0,
+      "evidence_correct_rate": 1.0,
+      "stale_answer_count": 0,
+      "stale_answer_rate": 0.0,
+      "abstention_rate": 0.25,
+      "coverage_supported_ratio": 0.8333,
+      "median_e2e_ms": 2.389,
+      "p95_e2e_ms": 3.954,
+      "p99_e2e_ms": 5.677,
+      "median_verification_ms": 2.301,
+      "mean_tool_calls": 1,
+      "mean_tool_def_wire_bytes": 22634,
+      "mean_tool_def_model_bytes": 2888,
+      "mean_tool_resp_wire_bytes": 3368.1,
+      "mean_tool_resp_model_bytes": 1535.3,
+      "est_tool_def_tokens_div4": 722.0,
+      "est_tool_resp_tokens_div4": 383.8,
+      "total_source_bytes_read": null,
+      "total_parses": null,
+      "total_reused_facts": null,
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "uncached_input_tokens": null,
+      "output_tokens": null,
+      "inference_cost_usd": null
+    },
+    "C_kive_persistent_scoped": {
+      "n": 108,
+      "task_correct_rate": 1.0,
+      "general_correct_rate": 1.0,
+      "provenance_correct_rate": 1.0,
+      "evidence_correct_rate": 1.0,
+      "stale_answer_count": 0,
+      "stale_answer_rate": 0.0,
+      "abstention_rate": 0.25,
+      "coverage_supported_ratio": 0.8333,
+      "median_e2e_ms": 8.151,
+      "p95_e2e_ms": 23.201,
+      "p99_e2e_ms": 26.27,
+      "median_verification_ms": 8.059,
+      "mean_tool_calls": 1,
+      "mean_tool_def_wire_bytes": 22634,
+      "mean_tool_def_model_bytes": 2888,
+      "mean_tool_resp_wire_bytes": 3507.3,
+      "mean_tool_resp_model_bytes": 1604.3,
+      "est_tool_def_tokens_div4": 722.0,
+      "est_tool_resp_tokens_div4": 401.1,
+      "total_source_bytes_read": null,
+      "total_parses": null,
+      "total_reused_facts": null,
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "uncached_input_tokens": null,
+      "output_tokens": null,
+      "inference_cost_usd": null
+    },
+    "D_kive_adaptive_scoped": {
+      "n": 108,
+      "task_correct_rate": 1.0,
+      "general_correct_rate": 1.0,
+      "provenance_correct_rate": 1.0,
+      "evidence_correct_rate": 1.0,
+      "stale_answer_count": 0,
+      "stale_answer_rate": 0.0,
+      "abstention_rate": 0.25,
+      "coverage_supported_ratio": 0.8333,
+      "median_e2e_ms": 2.354,
+      "p95_e2e_ms": 4.68,
+      "p99_e2e_ms": 5.901,
+      "median_verification_ms": 2.277,
+      "mean_tool_calls": 1,
+      "mean_tool_def_wire_bytes": 22634,
+      "mean_tool_def_model_bytes": 2888,
+      "mean_tool_resp_wire_bytes": 3385.6,
+      "mean_tool_resp_model_bytes": 1543.5,
+      "est_tool_def_tokens_div4": 722.0,
+      "est_tool_resp_tokens_div4": 385.9,
+      "total_source_bytes_read": null,
+      "total_parses": null,
+      "total_reused_facts": null,
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "uncached_input_tokens": null,
+      "output_tokens": null,
+      "inference_cost_usd": null
+    },
+    "E_file_cache": {
+      "n": 108,
+      "task_correct_rate": 0.9444,
+      "general_correct_rate": 1.0,
+      "provenance_correct_rate": 0.0,
+      "evidence_correct_rate": 0.9444,
+      "stale_answer_count": 0,
+      "stale_answer_rate": 0.0,
+      "abstention_rate": 0.3056,
+      "coverage_supported_ratio": 0.8333,
+      "median_e2e_ms": 0.625,
+      "p95_e2e_ms": 1.38,
+      "p99_e2e_ms": 21.401,
+      "median_verification_ms": null,
+      "mean_tool_calls": 1.944,
+      "mean_tool_def_wire_bytes": 373,
+      "mean_tool_def_model_bytes": 373,
+      "mean_tool_resp_wire_bytes": 6581.7,
+      "mean_tool_resp_model_bytes": 6581.7,
+      "est_tool_def_tokens_div4": 93.2,
+      "est_tool_resp_tokens_div4": 1645.4,
+      "total_source_bytes_read": 17736,
+      "total_parses": 108,
+      "total_reused_facts": 105,
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "uncached_input_tokens": null,
+      "output_tokens": null,
+      "inference_cost_usd": null
+    },
+    "F_kive_minimal_tiered": {
+      "n": 108,
+      "task_correct_rate": 1.0,
+      "general_correct_rate": 1.0,
+      "provenance_correct_rate": 1.0,
+      "evidence_correct_rate": 1.0,
+      "stale_answer_count": 0,
+      "stale_answer_rate": 0.0,
+      "abstention_rate": 0.25,
+      "coverage_supported_ratio": 0.8333,
+      "median_e2e_ms": 4.046,
+      "p95_e2e_ms": 6.71,
+      "p99_e2e_ms": 10.079,
+      "median_verification_ms": 3.974,
+      "mean_tool_calls": 1.583,
+      "mean_tool_def_wire_bytes": 1049,
+      "mean_tool_def_model_bytes": 885,
+      "mean_tool_resp_wire_bytes": 1199.2,
+      "mean_tool_resp_model_bytes": 942.2,
+      "est_tool_def_tokens_div4": 221.2,
+      "est_tool_resp_tokens_div4": 235.5,
+      "total_source_bytes_read": null,
+      "total_parses": null,
+      "total_reused_facts": null,
+      "input_tokens": null,
+      "cached_input_tokens": null,
+      "uncached_input_tokens": null,
+      "output_tokens": null,
+      "inference_cost_usd": null
+    }
+  },
+  "paired_comparisons": {
+    "B_kive_fresh_scoped_minus_A_native": {
+      "clusters": 36,
+      "mean_e2e_ms_diff": 1.288,
+      "e2e_ms_ci95_clustered": [
+        0.134,
+        1.9299
+      ],
+      "mean_source_bytes_diff": 168.5,
+      "source_bytes_ci95_clustered": [
+        84.0882,
+        285.2647
+      ],
+      "mean_parses_diff": 0.294,
+      "parses_ci95_clustered": [
+        0.0588,
+        0.6176
+      ],
+      "mean_correct_diff": 0.0556
+    },
+    "C_kive_persistent_scoped_minus_A_native": {
+      "clusters": 36,
+      "mean_e2e_ms_diff": 8.176,
+      "e2e_ms_ci95_clustered": [
+        6.1034,
+        9.9827
+      ],
+      "mean_source_bytes_diff": 168.5,
+      "source_bytes_ci95_clustered": [
+        84.0,
+        282.1471
+      ],
+      "mean_parses_diff": -0.824,
+      "parses_ci95_clustered": [
+        -1.5588,
+        -0.2353
+      ],
+      "mean_correct_diff": 0.0556
+    },
+    "D_kive_adaptive_scoped_minus_A_native": {
+      "clusters": 36,
+      "mean_e2e_ms_diff": 1.337,
+      "e2e_ms_ci95_clustered": [
+        0.0695,
+        2.0909
+      ],
+      "mean_source_bytes_diff": 168.5,
+      "source_bytes_ci95_clustered": [
+        85.4118,
+        286.7647
+      ],
+      "mean_parses_diff": 0.294,
+      "parses_ci95_clustered": [
+        0.0588,
+        0.6176
+      ],
+      "mean_correct_diff": 0.0556
+    },
+    "F_kive_minimal_tiered_minus_A_native": {
+      "clusters": 36,
+      "mean_e2e_ms_diff": 2.824,
+      "e2e_ms_ci95_clustered": [
+        1.6664,
+        3.5878
+      ],
+      "mean_source_bytes_diff": null,
+      "source_bytes_ci95_clustered": null,
+      "mean_parses_diff": null,
+      "parses_ci95_clustered": null,
+      "mean_correct_diff": 0.0556
+    },
+    "F_kive_minimal_tiered_minus_C_kive_persistent_scoped": {
+      "clusters": 36,
+      "mean_e2e_ms_diff": -5.351,
+      "e2e_ms_ci95_clustered": [
+        -6.9223,
+        -3.7931
+      ],
+      "mean_source_bytes_diff": null,
+      "source_bytes_ci95_clustered": null,
+      "mean_parses_diff": null,
+      "parses_ci95_clustered": null,
+      "mean_correct_diff": 0.0
+    },
+    "C_kive_persistent_scoped_minus_B_kive_fresh_scoped": {
+      "clusters": 36,
+      "mean_e2e_ms_diff": 6.887,
+      "e2e_ms_ci95_clustered": [
+        5.5268,
+        8.3272
+      ],
+      "mean_source_bytes_diff": 0.0,
+      "source_bytes_ci95_clustered": [
+        0.0,
+        0.0
+      ],
+      "mean_parses_diff": -1.118,
+      "parses_ci95_clustered": [
+        -1.7941,
+        -0.6176
+      ],
+      "mean_correct_diff": 0.0
+    },
+    "D_kive_adaptive_scoped_minus_C_kive_persistent_scoped": {
+      "clusters": 36,
+      "mean_e2e_ms_diff": -6.838,
+      "e2e_ms_ci95_clustered": [
+        -8.3354,
+        -5.454
+      ],
+      "mean_source_bytes_diff": 0.0,
+      "source_bytes_ci95_clustered": [
+        0.0,
+        0.0
+      ],
+      "mean_parses_diff": 1.118,
+      "parses_ci95_clustered": [
+        0.6471,
+        1.8235
+      ],
+      "mean_correct_diff": 0.0
+    },
+    "C_kive_persistent_scoped_minus_E_file_cache": {
+      "clusters": 36,
+      "mean_e2e_ms_diff": 8.293,
+      "e2e_ms_ci95_clustered": [
+        6.4045,
+        10.1325
+      ],
+      "mean_source_bytes_diff": 168.5,
+      "source_bytes_ci95_clustered": [
+        86.3529,
+        282.0882
+      ],
+      "mean_parses_diff": 0.206,
+      "parses_ci95_clustered": [
+        -0.0294,
+        0.5
+      ],
+      "mean_correct_diff": 0.0556
+    }
+  }
+}

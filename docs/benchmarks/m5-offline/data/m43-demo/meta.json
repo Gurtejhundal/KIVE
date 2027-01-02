@@ -1,0 +1,21 @@
+{
+  "mode": "offline_mock_adapter_only",
+  "disclaimer": "Infrastructure validation only. Does NOT measure real AI tokens, costs, or LLM behavior.",
+  "seed": 20270101,
+  "trials": 3,
+  "task_count": 36,
+  "arms": [
+    "A_native",
+    "B_kive_fresh_scoped",
+    "C_kive_persistent_scoped",
+    "D_kive_adaptive_scoped",
+    "E_file_cache",
+    "F_kive_minimal_tiered"
+  ],
+  "compact": false,
+  "budget_bytes": 16384,
+  "binary_profile": "release",
+  "binary_sha256": "BCE0587E95B27B3C87F23EE637BE64B66F9680941C63EA29B4DB42E637045086",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "cpus": 16
+}

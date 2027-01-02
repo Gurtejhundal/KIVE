@@ -1,0 +1,10 @@
+{
+  "milestone": "M5.2",
+  "max_calls": 500,
+  "max_minutes": 90.0,
+  "calls_used": 331,
+  "cache_probe_calls": 0,
+  "experiment_calls": 331,
+  "lifecycle_calls": 4,
+  "elapsed_sec": 499.891
+}
