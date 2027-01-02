@@ -25,32 +25,89 @@ pub const TOOL_MINIMAL_KIVE: &str = "kive";
 const MAX_CONCURRENT_QUERIES: usize = 8;
 const MAX_EVIDENCE_REFS: usize = 256;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum EvidenceMode {
+    #[default]
+    Full,
+    Compact,
+    CompactSource,
+}
+
 #[derive(Debug, Clone)]
 struct RefEntry {
+    workspace: PathBuf,
     symbol: String,
     value: i64,
     digests: Vec<(String, String)>,
 }
 
-#[derive(Default)]
 struct EvidenceRefs {
+    session_prefix: String,
+    next_seq: u64,
     entries: HashMap<String, RefEntry>,
     order: VecDeque<String>,
 }
 
+fn encode_base62_fixed(mut value: u64, len: usize) -> String {
+    const ALPHABET: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    let mut buf = vec![b'0'; len];
+    for idx in (0..len).rev() {
+        buf[idx] = ALPHABET[(value % 62) as usize];
+        value /= 62;
+    }
+    String::from_utf8(buf).expect("ASCII base62")
+}
+
 impl EvidenceRefs {
+    fn new() -> Self {
+        let mut bytes = [0u8; 6];
+        // Best-effort OS randomness for session prefix; insert() also fails closed if empty.
+        let prefix = if getrandom::fill(&mut bytes).is_ok() {
+            let mut padded = [0u8; 8];
+            padded[2..].copy_from_slice(&bytes);
+            encode_base62_fixed(u64::from_be_bytes(padded), 8)
+        } else {
+            String::new()
+        };
+        Self {
+            session_prefix: prefix,
+            next_seq: 0,
+            entries: HashMap::new(),
+            order: VecDeque::new(),
+        }
+    }
+
     fn insert(
         &mut self,
+        workspace: PathBuf,
         symbol: String,
         value: i64,
         digests: Vec<(String, String)>,
+        compact_handle: bool,
     ) -> Result<String, McpError> {
-        // A client can reconnect to a new process while retaining old refs.
-        // Never recycle a process-local counter as an externally visible ID.
-        let mut bytes = [0; 16];
-        getrandom::fill(&mut bytes)
-            .map_err(|_| McpError::internal_error("cannot allocate evidence reference", None))?;
-        let id = format!("k{:032x}", u128::from_le_bytes(bytes));
+        let id = if compact_handle {
+            // 48-bit random per-session prefix + monotonic intra-session sequence.
+            // Never reused across eviction or restart; op=e/op=a still revalidate
+            // live bytes and full BLAKE3 digests against the authoritative workspace.
+            if self.session_prefix.is_empty() {
+                return Err(McpError::internal_error(
+                    "cannot allocate evidence reference",
+                    None,
+                ));
+            }
+            self.next_seq = self
+                .next_seq
+                .checked_add(1)
+                .ok_or_else(|| McpError::internal_error("evidence reference exhausted", None))?;
+            format!("{}-{}", self.session_prefix, self.next_seq)
+        } else {
+            // Default full mode preserves the existing 128-bit CSPRNG hex ID format.
+            let mut bytes = [0; 16];
+            getrandom::fill(&mut bytes).map_err(|_| {
+                McpError::internal_error("cannot allocate evidence reference", None)
+            })?;
+            format!("k{:032x}", u128::from_le_bytes(bytes))
+        };
         if self.entries.contains_key(&id) {
             return Err(McpError::internal_error(
                 "duplicate evidence reference",
@@ -60,6 +117,7 @@ impl EvidenceRefs {
         self.entries.insert(
             id.clone(),
             RefEntry {
+                workspace,
                 symbol,
                 value,
                 digests,
@@ -74,8 +132,11 @@ impl EvidenceRefs {
         Ok(id)
     }
 
-    fn get(&self, id: &str) -> Option<RefEntry> {
-        self.entries.get(id).cloned()
+    fn get(&self, id: &str, workspace: &PathBuf) -> Option<RefEntry> {
+        self.entries
+            .get(id)
+            .filter(|entry| &entry.workspace == workspace)
+            .cloned()
     }
 
     fn remove(&mut self, id: &str) {
@@ -95,6 +156,7 @@ pub struct KiveServerOptions {
     pub metrics: bool,
     pub compact: bool,
     pub minimal: bool,
+    pub evidence_mode: EvidenceMode,
 }
 
 #[derive(Clone)]
@@ -165,13 +227,14 @@ enum MinimalOp {
     F,
     S,
     E,
+    A,
     P,
 }
 
 impl KiveMcpServer {
     pub fn new(options: KiveServerOptions) -> Self {
         let tools = if options.minimal {
-            vec![build_minimal_tool()]
+            vec![build_minimal_tool(options.evidence_mode)]
         } else {
             vec![
                 build_find_source_tool(options.compact, options.metrics),
@@ -184,7 +247,7 @@ impl KiveMcpServer {
             tools: Arc::new(tools),
             writer: Arc::new(Semaphore::new(1)),
             permits: Arc::new(Semaphore::new(MAX_CONCURRENT_QUERIES)),
-            refs: Arc::new(Mutex::new(EvidenceRefs::default())),
+            refs: Arc::new(Mutex::new(EvidenceRefs::new())),
         }
     }
 
@@ -403,13 +466,21 @@ impl KiveMcpServer {
                             .iter()
                             .map(|e| (e.location.relative_path.clone(), e.location.digest.clone()))
                             .collect();
+                        let compact_handle = self.options.evidence_mode != EvidenceMode::Full;
                         let ref_id = self
                             .refs
                             .lock()
                             .map_err(|_| McpError::internal_error("ref store unavailable", None))?
-                            .insert(symbol, value, digests)?;
+                            .insert(
+                                self.options.root.clone(),
+                                symbol,
+                                value,
+                                digests,
+                                compact_handle,
+                            )?;
                         let payload = if params.e {
-                            json!({"status": "verified", "value": value, "ref": ref_id, "evidence": evidence})
+                            let ev_val = format_evidence(&evidence, self.options.evidence_mode);
+                            json!({"status": "verified", "value": value, "ref": ref_id, "evidence": ev_val})
                         } else {
                             json!({"status": "verified", "value": value, "ref": ref_id})
                         };
@@ -427,7 +498,8 @@ impl KiveMcpServer {
                     )),
                 }
             }
-            MinimalOp::E => {
+            MinimalOp::E | MinimalOp::A => {
+                let audit = matches!(op, MinimalOp::A);
                 let Some(ref_id) = params.q else {
                     return Err(McpError::invalid_params("missing q", None));
                 };
@@ -435,8 +507,9 @@ impl KiveMcpServer {
                     .refs
                     .lock()
                     .map_err(|_| McpError::internal_error("ref store unavailable", None))?
-                    .get(&ref_id);
+                    .get(&ref_id, &self.options.root);
                 let Some(RefEntry {
+                    workspace: _,
                     symbol,
                     value: expected_value,
                     digests: expected_digests,
@@ -466,7 +539,10 @@ impl KiveMcpServer {
                 .map_err(|_| McpError::internal_error("query worker failed", None))?;
                 match response {
                     Response::Verified {
-                        value, evidence, ..
+                        symbol,
+                        scope,
+                        value,
+                        evidence,
                     } => {
                         let live_digests: Vec<(String, String)> = evidence
                             .iter()
@@ -482,11 +558,20 @@ impl KiveMcpServer {
                                 budget,
                             ));
                         }
-                        Ok(finish_text_only(
-                            json!({"status": "evidence", "ref": ref_id, "value": value, "evidence": evidence}),
-                            true,
-                            budget,
-                        ))
+                        let payload = if audit {
+                            json!({
+                                "status": "audit",
+                                "ref": ref_id,
+                                "symbol": symbol,
+                                "scope": scope,
+                                "value": value,
+                                "evidence": evidence
+                            })
+                        } else {
+                            let ev_val = format_evidence(&evidence, self.options.evidence_mode);
+                            json!({"status": "evidence", "ref": ref_id, "value": value, "evidence": ev_val})
+                        };
+                        Ok(finish_text_only(payload, true, budget))
                     }
                     _ => {
                         if let Ok(mut store) = self.refs.lock() {
@@ -693,10 +778,39 @@ fn finish_text_only(body: Value, is_success: bool, budget: usize) -> CallToolRes
     CallToolResult::error(vec![ContentBlock::text(err)]).into()
 }
 
-fn build_minimal_tool() -> Tool {
+fn format_evidence(evidence: &[kive_core::Excerpt], mode: EvidenceMode) -> Value {
+    match mode {
+        EvidenceMode::Full => serde_json::to_value(evidence).expect("serializable evidence"),
+        EvidenceMode::Compact => Value::Array(
+            evidence
+                .iter()
+                .map(|e| json!([e.location.relative_path, e.location.line]))
+                .collect(),
+        ),
+        EvidenceMode::CompactSource => Value::Array(
+            evidence
+                .iter()
+                .map(|e| json!([e.location.relative_path, e.location.line, e.source]))
+                .collect(),
+        ),
+    }
+}
+
+fn build_minimal_tool(evidence_mode: EvidenceMode) -> Tool {
+    let desc = match evidence_mode {
+        EvidenceMode::Full => {
+            "Read-only Python verifier. op: f=fact(default, e=true inline evidence), s=source(d=0..8), e=evidence(ref), a=audit(ref), p=provenance."
+        }
+        EvidenceMode::Compact => {
+            "Read-only Python verifier. op: f=fact(default, e=true inline [path,line]), s=source(d=0..8), e=evidence(ref), a=full audit(ref), p=provenance."
+        }
+        EvidenceMode::CompactSource => {
+            "Read-only Python verifier. op: f=fact(default, e=true inline [path,line,src]), s=source(d=0..8), e=evidence(ref), a=full audit(ref), p=provenance."
+        }
+    };
     Tool::new(
         TOOL_MINIMAL_KIVE,
-        "Read-only Python verifier. op: f=fact(default, e=true inline evidence), s=source(d=0..8), e=evidence(ref), p=provenance.",
+        desc,
         schema_for_input::<MinimalParams>().expect("valid minimal input schema"),
     )
     .with_annotations(read_only_annotations("KIVE"))
@@ -1050,21 +1164,43 @@ mod tests {
 
     #[test]
     fn independent_sessions_do_not_alias_evidence_references() {
-        let mut first = EvidenceRefs::default();
+        let ws_a = PathBuf::from("/workspace-a");
+        let ws_b = PathBuf::from("/workspace-b");
+        let mut first = EvidenceRefs::new();
         let old = first
-            .insert("session.TTL_SECONDS".into(), 1800, vec![])
+            .insert(
+                ws_a.clone(),
+                "session.TTL_SECONDS".into(),
+                1800,
+                vec![],
+                false,
+            )
             .unwrap();
-        let mut second = EvidenceRefs::default();
+        let old_compact = first
+            .insert(
+                ws_a.clone(),
+                "session.TTL_SECONDS".into(),
+                1800,
+                vec![],
+                true,
+            )
+            .unwrap();
+        assert_eq!(old_compact.len(), 10); // 8 base62 + '-' + '1'
+        let mut second = EvidenceRefs::new();
         let new = second
-            .insert("settings.MINUTES".into(), 30, vec![])
+            .insert(ws_a.clone(), "settings.MINUTES".into(), 30, vec![], true)
             .unwrap();
-        assert!(second.get(&old).is_none());
-        assert_eq!(second.get(&new).unwrap().value, 30);
+        // Cross-session and cross-workspace isolation
+        assert!(second.get(&old, &ws_a).is_none());
+        assert!(second.get(&old_compact, &ws_a).is_none());
+        assert!(second.get(&new, &ws_b).is_none());
+        assert_eq!(second.get(&new, &ws_a).unwrap().value, 30);
+        // FIFO eviction invalidates old handle permanently
         for _ in 0..MAX_EVIDENCE_REFS {
             second
-                .insert("settings.MINUTES".into(), 30, vec![])
+                .insert(ws_a.clone(), "settings.MINUTES".into(), 30, vec![], true)
                 .unwrap();
         }
-        assert!(second.get(&new).is_none());
+        assert!(second.get(&new, &ws_a).is_none());
     }
 }

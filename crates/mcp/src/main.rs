@@ -1,11 +1,32 @@
 mod server;
 
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use kive_core::validate_cache_path;
 use rmcp::{transport::stdio_pipes, ServiceExt};
-use server::{KiveMcpServer, KiveServerOptions};
+use server::{EvidenceMode, KiveMcpServer, KiveServerOptions};
 use std::path::PathBuf;
 use std::process::ExitCode;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
+enum EvidenceModeArg {
+    /// Full evidence objects with BLAKE3 digests and 128-bit hex refs (default).
+    #[default]
+    Full,
+    /// Compact [relative_path, line] tuples with session-scoped handles (requires --minimal; use op=a for full audit).
+    Compact,
+    /// Compact [relative_path, line, source] tuples with session-scoped handles (requires --minimal; use op=a for full audit).
+    CompactSource,
+}
+
+impl From<EvidenceModeArg> for EvidenceMode {
+    fn from(arg: EvidenceModeArg) -> Self {
+        match arg {
+            EvidenceModeArg::Full => EvidenceMode::Full,
+            EvidenceModeArg::Compact => EvidenceMode::Compact,
+            EvidenceModeArg::CompactSource => EvidenceMode::CompactSource,
+        }
+    }
+}
 
 #[derive(Parser)]
 #[command(
@@ -41,6 +62,9 @@ struct Cli {
     /// Experimental single-tool minimal MCP interface with progressive evidence refs (cannot combine with --compact)
     #[arg(long)]
     minimal: bool,
+    /// Model-facing evidence serialization for --minimal (full, compact, compact-source; op=a always returns full audit evidence)
+    #[arg(long, value_enum, default_value_t = EvidenceModeArg::Full)]
+    evidence_mode: EvidenceModeArg,
     /// Default and maximum UTF-8 byte budget for serialized MCP tool payloads
     #[arg(long, default_value_t = 16384)]
     max_bytes: usize,
@@ -52,6 +76,10 @@ fn configure(cli: Cli) -> Result<KiveServerOptions, String> {
     }
     if cli.minimal && cli.compact {
         return Err("--minimal cannot be combined with --compact".into());
+    }
+    let evidence_mode: EvidenceMode = cli.evidence_mode.into();
+    if !cli.minimal && evidence_mode != EvidenceMode::Full {
+        return Err("--evidence-mode compact/compact-source requires --minimal".into());
     }
     let root = cli
         .root
@@ -89,6 +117,7 @@ fn configure(cli: Cli) -> Result<KiveServerOptions, String> {
         metrics: cli.metrics,
         compact: cli.compact,
         minimal: cli.minimal,
+        evidence_mode,
     })
 }
 
