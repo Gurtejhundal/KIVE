@@ -22,6 +22,15 @@ MAX_VISITS = 4096
 I64_MIN = -(1 << 63)
 I64_MAX = (1 << 63) - 1
 SUPPORTED_OPS = (ast.Add, ast.Mult)
+SUPPORTED_POLICIES = ("python-flat-v3", "python-flat-v4")
+
+
+def normalize_policy(policy: str) -> str:
+    """Normalize an explicit policy name or full verifier_version string."""
+    for base in SUPPORTED_POLICIES:
+        if policy == base or policy.startswith(f"{base}/"):
+            return base
+    raise ValueError(f"unsupported oracle policy: {policy!r}")
 
 
 def _is_ascii_ident(name: str) -> bool:
@@ -33,15 +42,39 @@ def _is_ascii_ident(name: str) -> bool:
     return all(ch.isascii() and (ch.isalnum() or ch == "_") for ch in name[1:])
 
 
-def _is_decimal_int_literal(src_slice: str) -> bool:
+def _is_int_literal(src_slice: str, policy: str = "python-flat-v3") -> bool:
+    p = normalize_policy(policy)
     stripped = src_slice.strip()
     if not stripped:
         return False
-    if not all(ch.isascii() and ch.isdigit() for ch in stripped):
+    if p == "python-flat-v3":
+        if not all(ch.isascii() and ch.isdigit() for ch in stripped):
+            return False
+        if stripped.startswith("0") and stripped.strip("0") != "":
+            return False
+        return True
+    # python-flat-v4 supports underscore-separated decimal, hex, binary, and octal integer literals.
+    clean = stripped.replace("_", "")
+    if not clean:
         return False
-    if stripped.startswith("0") and stripped.strip("0") != "":
+    if clean.startswith(("0x", "0X")):
+        digits = clean[2:]
+        return bool(digits) and all(ch.isascii() and ch in "0123456789abcdefABCDEF" for ch in digits)
+    if clean.startswith(("0b", "0B")):
+        digits = clean[2:]
+        return bool(digits) and all(ch in "01" for ch in digits)
+    if clean.startswith(("0o", "0O")):
+        digits = clean[2:]
+        return bool(digits) and all(ch in "01234567" for ch in digits)
+    if not all(ch.isascii() and ch.isdigit() for ch in clean):
+        return False
+    if clean.startswith("0") and clean.strip("0") != "":
         return False
     return True
+
+
+def _is_decimal_int_literal(src_slice: str) -> bool:
+    return _is_int_literal(src_slice, policy="python-flat-v3")
 
 
 def _check_tokens_ascii_idents(raw_text: str) -> str | None:
@@ -55,7 +88,12 @@ def _check_tokens_ascii_idents(raw_text: str) -> str | None:
     return None
 
 
-def _static_rhs_ok(node: ast.AST, raw_bytes: bytes, line_offsets: list[int]) -> bool:
+def _static_rhs_ok(
+    node: ast.AST,
+    raw_bytes: bytes,
+    line_offsets: list[int],
+    policy: str = "python-flat-v3",
+) -> bool:
     """Check whether an RHS node stays inside the static flat expression subset."""
     for sub in ast.walk(node):
         if isinstance(sub, ast.Name) and not _is_ascii_ident(sub.id):
@@ -64,7 +102,7 @@ def _static_rhs_ok(node: ast.AST, raw_bytes: bytes, line_offsets: list[int]) -> 
             if type(sub.value) is int:
                 start = line_offsets[sub.lineno - 1] + sub.col_offset
                 end = line_offsets[sub.end_lineno - 1] + sub.end_col_offset
-                if not _is_decimal_int_literal(raw_bytes[start:end].decode("utf-8")):
+                if not _is_int_literal(raw_bytes[start:end].decode("utf-8"), policy=policy):
                     return False
                 continue
             if type(sub.value) is str:
@@ -140,7 +178,10 @@ class OracleResult:
         raise ValueError(f"unsupported evidence mode: {mode}")
 
 
-def _parse_module(path: Path) -> tuple[bytes, str, list[int], ast.Module, bool, str | None]:
+def _parse_module(
+    path: Path, policy: str = "python-flat-v3"
+) -> tuple[bytes, str, list[int], ast.Module, bool, str | None]:
+    p = normalize_policy(policy)
     raw_bytes = path.read_bytes()
     if b"\x00" in raw_bytes:
         return raw_bytes, "", [], ast.Module(body=[], type_ignores=[]), False, "invalid syntax"
@@ -162,7 +203,9 @@ def _parse_module(path: Path) -> tuple[bytes, str, list[int], ast.Module, bool, 
                 static_ok = False
                 continue
             target = stmt.targets[0]
-            if not _is_ascii_ident(target.id) or not _static_rhs_ok(stmt.value, raw_bytes, offsets):
+            if not _is_ascii_ident(target.id) or not _static_rhs_ok(
+                stmt.value, raw_bytes, offsets, policy=p
+            ):
                 static_ok = False
         elif isinstance(stmt, ast.ImportFrom):
             if stmt.level != 0 or stmt.module is None or len(stmt.names) != 1:
@@ -180,8 +223,9 @@ def _parse_module(path: Path) -> tuple[bytes, str, list[int], ast.Module, bool, 
     return raw_bytes, raw_text, offsets, tree, static_ok, None
 
 
-def verify_fact(root: Path, symbol: str) -> OracleResult:
+def verify_fact(root: Path, symbol: str, policy: str = "python-flat-v3") -> OracleResult:
     """Independently compute the expected verified fact or Unknown status for `module.NAME`."""
+    p = normalize_policy(policy)
     parts = symbol.split(".")
     if len(parts) != 2 or not _is_ascii_ident(parts[0]) or not _is_ascii_ident(parts[1]):
         return OracleResult("unknown", symbol, reason="invalid or non-ASCII symbol")
@@ -197,7 +241,7 @@ def verify_fact(root: Path, symbol: str) -> OracleResult:
         path = root / f"{mod}.py"
         if not path.is_file() or path.is_symlink():
             raise ValueError(f"missing module: {mod}")
-        raw_bytes, _text, offsets, tree, static_ok, err = _parse_module(path)
+        raw_bytes, _text, offsets, tree, static_ok, err = _parse_module(path, policy=p)
         digest = blake3(raw_bytes).hexdigest()
         entry = (raw_bytes, offsets, tree, static_ok, err, digest)
         cache[mod] = entry
@@ -227,8 +271,8 @@ def verify_fact(root: Path, symbol: str) -> OracleResult:
                 raise ValueError("unsupported integer expression")
             start = offsets[expr.lineno - 1] + expr.col_offset
             end = offsets[expr.end_lineno - 1] + expr.end_col_offset
-            if not _is_decimal_int_literal(raw_bytes[start:end].decode("utf-8")):
-                raise ValueError("expected a decimal integer")
+            if not _is_int_literal(raw_bytes[start:end].decode("utf-8"), policy=p):
+                raise ValueError("expected a supported integer literal")
             if not (I64_MIN <= expr.value <= I64_MAX):
                 raise ValueError("integer outside i64 range")
             return expr.value, []
@@ -251,8 +295,8 @@ def verify_fact(root: Path, symbol: str) -> OracleResult:
                 raise ValueError("unsupported integer expression")
             start = offsets[expr.lineno - 1] + expr.col_offset
             end = offsets[expr.end_lineno - 1] + expr.end_col_offset
-            if not _is_decimal_int_literal(raw_bytes[start:end].decode("utf-8")):
-                raise ValueError("expected a decimal integer")
+            if not _is_int_literal(raw_bytes[start:end].decode("utf-8"), policy=p):
+                raise ValueError("expected a supported integer literal")
             if not (I64_MIN <= expr.value <= I64_MAX):
                 raise ValueError("integer outside i64 range")
             return expr.value
@@ -397,8 +441,9 @@ def grade_outcome(
     }
 
 
-def build_lifecycle_scenarios(seed: int) -> list[dict[str, Any]]:
+def build_lifecycle_scenarios(seed: int, policy: str = "python-flat-v3") -> list[dict[str, Any]]:
     """Build all 10 required semantic scenarios for one independent workspace seed."""
+    p = normalize_policy(policy)
     base = 20 + (seed % 37)
     updated = base + 15
     mult = 60
@@ -488,9 +533,10 @@ def build_lifecycle_scenarios(seed: int) -> list[dict[str, Any]]:
             "scenario": "unsupported_hex_literal",
             "symbol": "req_ver.__build__",
             "restart_storage": False,
-            # Mirrors psf/requests src/requests/__version__.py hex literal semantics
+            # Mirrors psf/requests src/requests/__version__.py hex literal semantics:
+            # rejected under python-flat-v3, verified as 144386 under python-flat-v4+.
             "files": {"req_ver.py": "__build__ = 0x023402\n"},
-            "expect_status": "unknown",
+            "expect_status": "verified" if p == "python-flat-v4" else "unknown",
         },
         {
             "step": 9,

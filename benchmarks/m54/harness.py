@@ -34,7 +34,7 @@ from cache_controls import (
     generate_counterbalanced_schedule,
     sha256_file,
 )
-from oracle import build_lifecycle_scenarios, grade_outcome, verify_fact
+from oracle import build_lifecycle_scenarios, grade_outcome, normalize_policy, verify_fact
 from stdio_client import KiveMcpSession
 
 EXE_SUFFIX = ".exe" if os.name == "nt" else ""
@@ -95,7 +95,18 @@ def _apply_files(workspace: Path, changes: dict[str, str | None]) -> None:
             path.write_bytes(content.encode("utf-8"))
 
 
-def _native_full_tool(workspace: Path, target_symbol: str, evidence_mode: str) -> tuple[dict[str, Any], int, int, float, dict[str, Any]]:
+def _detect_kive_policy(binary: Path) -> tuple[str, str]:
+    """Query `kive-mcp` inspect_provenance on an empty workspace for its explicit policy version."""
+    with tempfile.TemporaryDirectory(prefix="kive-m54-policy-") as tmp:
+        with KiveMcpSession(binary, ["--root", tmp, "--scoped"]) as sess:
+            body, _, _, _ = sess.call_tool("inspect_provenance", {})
+            raw_ver = str(body.get("verifier_version", ""))
+            return normalize_policy(raw_ver), raw_ver
+
+
+def _native_full_tool(
+    workspace: Path, target_symbol: str, evidence_mode: str, oracle_policy: str = "python-flat-v3"
+) -> tuple[dict[str, Any], int, int, float, dict[str, Any]]:
     """Simulate Arm A: reads full source files referenced along import chain (digest-free)."""
     t0 = time.perf_counter_ns()
     mod = target_symbol.split(".")[0]
@@ -126,7 +137,7 @@ def _native_full_tool(workspace: Path, target_symbol: str, evidence_mode: str) -
                 queue.append(stmt.module)
 
     # Independent verification mirrors what an agent extracts after reading full files.
-    verdict = verify_fact(workspace, target_symbol)
+    verdict = verify_fact(workspace, target_symbol, policy=oracle_policy)
     body = {
         "status": verdict.status,
         "files_read": visited_files,
@@ -138,7 +149,9 @@ def _native_full_tool(workspace: Path, target_symbol: str, evidence_mode: str) -
     return body, total_payload_bytes, total_payload_bytes, elapsed_ms, meta
 
 
-def _native_opt_tool(workspace: Path, target_symbol: str, evidence_mode: str) -> tuple[dict[str, Any], int, int, float, dict[str, Any]]:
+def _native_opt_tool(
+    workspace: Path, target_symbol: str, evidence_mode: str, oracle_policy: str = "python-flat-v3"
+) -> tuple[dict[str, Any], int, int, float, dict[str, Any]]:
     """Simulate Arm B: targeted digest-free AST locate_symbol hops (no full-file dump)."""
     t0 = time.perf_counter_ns()
     parts = target_symbol.split(".")
@@ -188,7 +201,7 @@ def _native_opt_tool(workspace: Path, target_symbol: str, evidence_mode: str) ->
                     queue.append(f"{stmt.module}.{stmt.names[0].name}")
         total_payload_bytes += len(json.dumps(hit, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
 
-    verdict = verify_fact(workspace, target_symbol)
+    verdict = verify_fact(workspace, target_symbol, policy=oracle_policy)
     body = {
         "status": verdict.status,
         **({"value": verdict.value, "evidence": verdict.render_evidence(evidence_mode)} if verdict.status == "verified" else {"reason": verdict.reason}),
@@ -258,11 +271,12 @@ def _run_arm_history(
     evidence_mode: str,
     audit_every_verified: bool,
     tmp_root: Path,
+    oracle_policy: str = "python-flat-v3",
 ) -> list[dict[str, Any]]:
     ws = tmp_root / f"ws_{cache_cell}_{seed}_{arm}"
     ws.mkdir(parents=True, exist_ok=True)
     db_path: Path | None = (tmp_root / f"db_{cache_cell}_{seed}_{arm}.sqlite") if arm in ("D_kive_persistent", "F_kive_tiered") else None
-    scenarios = build_lifecycle_scenarios(seed)
+    scenarios = build_lifecycle_scenarios(seed, policy=oracle_policy)
     rows: list[dict[str, Any]] = []
     prior_verified_by_sym: dict[str, tuple[int | None, list[Any] | None]] = {}
     session: KiveMcpSession | None = None
@@ -292,15 +306,19 @@ def _run_arm_history(
                 else {"parses": None, "reused_facts": None, "reused_bindings": None}
             )
 
-            oracle = verify_fact(ws, sc["symbol"])
+            oracle = verify_fact(ws, sc["symbol"], policy=oracle_policy)
             audit_requested = False
             audit_ok: bool | None = None
 
             if not is_kive:
                 if arm == "A_native_full":
-                    body, wire_bytes, payload_bytes, engine_ms, meta = _native_full_tool(ws, sc["symbol"], evidence_mode)
+                    body, wire_bytes, payload_bytes, engine_ms, meta = _native_full_tool(
+                        ws, sc["symbol"], evidence_mode, oracle_policy=oracle_policy
+                    )
                 else:
-                    body, wire_bytes, payload_bytes, engine_ms, meta = _native_opt_tool(ws, sc["symbol"], evidence_mode)
+                    body, wire_bytes, payload_bytes, engine_ms, meta = _native_opt_tool(
+                        ws, sc["symbol"], evidence_mode, oracle_policy=oracle_policy
+                    )
                 simulated_turns = meta["simulated_turns"]
                 tools_schema_bytes = 0
                 storage_requested = "no_storage"
@@ -393,6 +411,7 @@ def run_offline_benchmark(
     provider: str = "mock",
     download_model: bool = False,
     audit_every_verified: bool = False,
+    oracle_policy: str | None = None,
 ) -> dict[str, Any]:
     _assert_offline_mock_only(provider=provider, download_model=download_model)
     if not binary.is_file():
@@ -400,6 +419,8 @@ def run_offline_benchmark(
     if out_dir.exists() and any(out_dir.iterdir()):
         raise FileExistsError(f"refusing to overwrite non-empty output directory: {out_dir}")
     out_dir.mkdir(parents=True, exist_ok=True)
+    detected_policy, raw_verifier_version = _detect_kive_policy(binary)
+    active_policy = normalize_policy(oracle_policy) if oracle_policy is not None else detected_policy
 
     # Mock run exercises storage lifecycles only; model KV states require live authorized workers.
     cache_cells = ["mock_no_worker"]
@@ -419,6 +440,7 @@ def run_offline_benchmark(
                         evidence_mode=evidence_mode,
                         audit_every_verified=audit_every_verified,
                         tmp_root=tmp_root,
+                        oracle_policy=active_policy,
                     )
                 )
 
@@ -433,6 +455,8 @@ def run_offline_benchmark(
         "mode": "offline_mock_adapter_only",
         "provider": "mock",
         "evidence_mode": evidence_mode,
+        "oracle_policy": active_policy,
+        "kive_verifier_version": raw_verifier_version,
         "audit_every_verified": audit_every_verified,
         "git_head": _git_head(),
         "binary_path": binary.name,
@@ -442,7 +466,7 @@ def run_offline_benchmark(
         "seeds": seeds,
         "arms": ARMS,
         "cache_cells": cache_cells,
-        "steps_per_history": len(build_lifecycle_scenarios(seeds[0])),
+        "steps_per_history": len(build_lifecycle_scenarios(seeds[0], policy=active_policy)),
         "total_rows": len(all_rows),
         "schedule": schedule,
         "raw_sha256": sha256_file(raw_path),
@@ -460,6 +484,12 @@ def main() -> None:
     parser.add_argument("--provider", default="mock", help="Only 'mock' is authorized in M5.4 offline prep")
     parser.add_argument("--download-model", action="store_true", help="Blocked in M5.4 offline prep")
     parser.add_argument("--audit-every-verified", action="store_true")
+    parser.add_argument(
+        "--policy",
+        choices=["python-flat-v3", "python-flat-v4"],
+        default=None,
+        help="Explicit oracle policy override (defaults to detected kive-mcp verifier_version)",
+    )
     args = parser.parse_args()
 
     meta = run_offline_benchmark(
@@ -470,6 +500,7 @@ def main() -> None:
         provider=args.provider,
         download_model=args.download_model,
         audit_every_verified=args.audit_every_verified,
+        oracle_policy=args.policy,
     )
     print(json.dumps({"total_rows": meta["total_rows"], "out": str(args.out), "mode": meta["mode"]}))
 
