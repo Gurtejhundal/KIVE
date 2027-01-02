@@ -1,6 +1,10 @@
 # KIVE changelog
 
-## M5.3.2 local persistence optimization (`m5.3.2-persistence-optimization`)
+## M5.4 offline preparation (`m5.4-real-world-evaluation`, local)
+
+- Add `benchmarks/m54/` (`repos.json` with 8 pinned Python repos, non-executing AST/`tokenize`/`blake3` `oracle.py`, validated `cache_controls.py`, hard-guarded mock-only 6-arm `harness.py`, cluster-bootstrap `analyze.py`, `test_m54.py`, `README.md`) and [docs/m5.4-protocol.md](docs/m5.4-protocol.md). Zero model downloads, zero live LLM runs, zero paid APIs.
+
+## M5.3.2 persistence optimization (merged in PR #4, `25889cc`)
 
 - Profile the complete SQLite persistence pipeline (`crates/engine/src/profile_m532.rs`, ignored diagnostic test). Reject `WAL`/`synchronous=NORMAL` to preserve `PRAGMA synchronous=FULL` durability.
 - Add BLAKE3-verified L1 `MemoryCache` read-through in `Strategy::Persistent` (`store::Store::verify_analysis_checksum`), skip redundant `invalidate` CTEs on `new_scope`, skip dead `SELECT analysis` on `known_absent` modules, and calibrate `TierCost::default().ewma_l2_write_ns` from `2 ms` to `8 ms` (`10 ms` threshold).

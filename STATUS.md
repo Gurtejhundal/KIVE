@@ -1,8 +1,14 @@
 # KIVE status
 
-## M5.3.2 persistence overhead investigation (2027-01-02, local branch `m5.3.2-persistence-optimization`)
+## M5.4 offline preparation (2027-01-02, local branch `m5.4-real-world-evaluation`)
 
-PR #3 (`m5.3.1-corrections`) merged into `main` at `69b5a0a` after passing Ubuntu, Windows, and macOS CI on both push (`53278675004`) and PR (`53278706815`). Branched locally to `m5.3.2-persistence-optimization` (unpushed, unmerged).
+PR #4 (`m5.3.2-persistence-optimization`) passed Ubuntu, Windows, and macOS CI on both push (`53283011783`) and PR (`53283018713`) and merged into `main` at **`25889cc75f64446e27b53deb8ba3348d04a412e0`**. Branched locally to `m5.4-real-world-evaluation` (unpushed, offline-only: zero model downloads, zero live LLM runs, zero paid APIs).
+
+Added [benchmarks/m54/](benchmarks/m54/README.md) and [docs/m5.4-protocol.md](docs/m5.4-protocol.md): 8 pinned open-source Python repositories (`MIT`/`BSD-3-Clause`/`Apache-2.0`, separating `real_unmodified` Unknown/hint evaluation from `derived_flat_config_overlay`; note `psf/requests`'s `__build__ = 0x023402` is legitimately rejected as non-decimal), independent non-executing AST/`tokenize`/`blake3` oracle covering all 10 semantic scenarios, validated cold/warm worker & storage cache-state receipts (`unclassified` without proof), hard-guarded 6-arm offline harness (`LiveExecutionBlocked` for non-mock providers), and seed-cluster bootstrap analyzer with frozen acceptance targets. Passed `test_m54.py` and 3-seed mock E2E runs (`198` rows each; `1.000` agreement, `0` stale, `verified_warm_storage` via same-root DB clone, LLM metrics strictly `null`, compact-only `109.5 B` vs full-audit `670.9 B` payload bytes). Note: M5.3.2's `7.9×` in-memory `2,000L × 25` repeat speedup is strictly **engine-level**, not an AI-agent speedup, and in-process memory reuse is distinct from durable cross-process SQLite persistence.
+
+## M5.3.2 persistence overhead investigation (merged in PR #4, `25889cc`)
+
+PR #3 (`m5.3.1-corrections`) merged into `main` at `69b5a0a` after passing Ubuntu, Windows, and macOS CI on both push (`53278675004`) and PR (`53278706815`). M5.3.2 then passed Ubuntu, Windows, and macOS CI on push (`53283011783`) and PR (`53283018713`) and merged into `main` at `25889cc`. All findings below are strictly **engine-level persistence measurements**, not general AI-agent speedups.
 
 Reproduced M5.3.1 baseline on AMD Ryzen 7 5800HS / NVMe SSD (`200L` `D-C`: `+78.41` / `+70.78 ms`; `1,200L` `D-C`: `+20.41` / `+7.12 ms`; `200L` `F-C`: `+8.18` / `+11.14 ms`). Stage profiling identified irreducible `DELETE+FULL` NTFS commit fsyncs (`4.2–6.2 ms`/commit), redundant JSON decode on in-process `Persistent` repeats (`3.34 ms` at `1,200L`), dead `invalidate` CTEs on new empty scopes (`529–789 µs`), and an understated `2 ms` `Tiered` cold-start write seed. Rejected `WAL`/`synchronous=NORMAL` (did not justify complexity or weakened durability).
 

@@ -382,8 +382,8 @@ Local Ollama reproduction requires `qwen2.5-coder:1.5b` (Q4_K_M, digest `d7372fd
 | M5.2 Break-even evaluation | Initial evaluation complete |
 | M5.3 Model-facing context optimization | Historical evaluation archived ([m5.3-results.md](docs/benchmarks/m5.3-results.md)) |
 | M5.3.1 Verifier and benchmark corrections | Merged in PR #3 ([m5.3.1 report](docs/benchmarks/m5.3.1/README.md)) |
-| M5.3.2 Persistence overhead optimization | Complete locally on `m5.3.2-persistence-optimization` ([m5.3.2 report](docs/benchmarks/m5.3.2/README.md)) |
-| M5.4 Stronger models and real repositories | Design and review only |
+| M5.3.2 Persistence overhead optimization | Merged in PR #4, `25889cc` ([m5.3.2 report](docs/benchmarks/m5.3.2/README.md)) — strictly **engine-level** (its `7.9×` in-process `memory` speedup is not an AI-agent speedup, and in-process L1 reuse is distinct from durable cross-process SQLite persistence) |
+| M5.4 Stronger models and real repositories | Offline protocol & mock harness ready ([m5.4-protocol.md](docs/m5.4-protocol.md) · [benchmarks/m54/](benchmarks/m54/README.md)); live runs blocked pending authorization |
 | M6 Reliability and scalability | Planned |
 | M7 Research publication | Planned |
 
