@@ -1,0 +1,9 @@
+{
+  "milestone": "M5.3.2",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "binary": "target/release/kive-mcp.exe",
+  "row_count": 335,
+  "elapsed_sec": 69.47,
+  "stale_total": 0,
+  "all_correct": false
+}
