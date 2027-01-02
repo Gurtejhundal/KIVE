@@ -95,7 +95,8 @@ See [RESEARCH_HISTORY.md](RESEARCH_HISTORY.md) for full chronological evidence c
 | **M5.2** | Focused `200L` break-even (`499/500` calls), KV cache discovery | Complete (initial eval) | [m5.2-results.md](benchmarks/m5.2-results.md) · [charts](benchmarks/charts/m5.2/) |
 | **M5.3** | Ablation, `--evidence-mode compact\|compact-source`, `op="a"` audit | Complete (historical eval archived) | [m5.3-architecture.md](m5.3-architecture.md) · [m5.3-results.md](benchmarks/m5.3-results.md) · [charts](benchmarks/charts/m5.3/) |
 | **M5.3.1** | Unicode identifier policy v3, 128-bit refs, grading/routing/ledger fixes, offline attribution | Complete & merged (PR #3, `69b5a0a`) | [m5.3.1 report](benchmarks/m5.3.1/README.md) · [audit](benchmarks/m5.3.1/audit/KIVE-M5.3.1-audit.md) |
-| **M5.3.2** | Persistence profiling, verified L1 read-through, cold-scope skip, `Tiered` seed, 5-strategy break-even | Complete locally (`m5.3.2-persistence-optimization`, unpushed) | [m5.3.2 report](benchmarks/m5.3.2/README.md) · [charts](benchmarks/m5.3.2/charts/) |
+| **M5.3.2** | Persistence profiling, verified L1 read-through, cold-scope skip, `Tiered` seed, 5-strategy break-even (engine-level only) | Merged (PR #4, `25889cc`) | [m5.3.2 report](benchmarks/m5.3.2/README.md) · [charts](benchmarks/m5.3.2/charts/) |
+| **M5.4** | Live `qwen2.5-coder:3b` eval (`282/400` calls, `16.0 min`), 8-repo capability audit, `KI-21` discovery | Complete locally (`m5.4-real-world-evaluation`, unpushed, awaiting review) | [m5.4 report](benchmarks/m5.4/README.md) · [protocol](m5.4-protocol.md) |
 
 ## 7. Current Implementation Status
 

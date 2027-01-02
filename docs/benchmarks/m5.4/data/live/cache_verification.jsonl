@@ -1,0 +1,1 @@
+{"model_digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225", "phase": "smoke", "probe_cold_cached": 0, "probe_cold_load_ms": 2574.5, "probe_cold_wall_ms": 3094.0, "probe_warm_cached": 33, "probe_warm_wall_ms": 187.0, "runtime_version": "0.40.26", "sacrificial_passed": true}

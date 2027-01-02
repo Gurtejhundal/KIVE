@@ -1,0 +1,58 @@
+[
+  {
+    "id": "bottle",
+    "status": "fetched",
+    "sha": "19c42de886f69dafe27f46cf4b0e60c61206277b",
+    "files": 222,
+    "skipped_links": 0
+  },
+  {
+    "id": "six",
+    "status": "fetched",
+    "sha": "c8e394065cd541a16c040515dc0afb85cf22a7c3",
+    "files": 16,
+    "skipped_links": 0
+  },
+  {
+    "id": "iniconfig",
+    "status": "fetched",
+    "sha": "3ea727eafdc787a008a9ba5f481abd4623607941",
+    "files": 18,
+    "skipped_links": 0
+  },
+  {
+    "id": "tomli",
+    "status": "fetched",
+    "sha": "43a86ade8b795c6ef9b4ec53372a607cd1ed426f",
+    "files": 1010,
+    "skipped_links": 0
+  },
+  {
+    "id": "itsdangerous",
+    "status": "fetched",
+    "sha": "672971d66a2ef9f85151e53283113f33d642dabd",
+    "files": 50,
+    "skipped_links": 0
+  },
+  {
+    "id": "python-dotenv",
+    "status": "fetched",
+    "sha": "3343253353f8a1a3acef6b2563c8f9a5d3206a4c",
+    "files": 44,
+    "skipped_links": 4
+  },
+  {
+    "id": "requests",
+    "status": "fetched",
+    "sha": "c184a0aa7339f34552864ca8adcd1b9b5191e9ea",
+    "files": 128,
+    "skipped_links": 2
+  },
+  {
+    "id": "click",
+    "status": "fetched",
+    "sha": "fb0a8e1a6283e5267478120a6cc0a01909fff3b0",
+    "files": 234,
+    "skipped_links": 0
+  }
+]

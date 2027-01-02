@@ -1,0 +1,90 @@
+{
+  "milestone": "M5.4",
+  "files": [
+    {
+      "path": "docs/benchmarks/m5.4/data/audit/capability_audit.json",
+      "bytes": 17967,
+      "sha256": "1e81e71142e4294a531b2a74f0c78d5a3dd111980a5c5a6baa10dc100c89db42"
+    },
+    {
+      "path": "docs/benchmarks/m5.4/data/audit/capability_audit.md",
+      "bytes": 4163,
+      "sha256": "c86baef5fcfdd80d4f9e63b63ec7ae20c6877b60daeaee097edd386cef7858ee"
+    },
+    {
+      "path": "docs/benchmarks/m5.4/data/audit/fetch_summary.json",
+      "bytes": 1271,
+      "sha256": "553391a4cebf8eff8fddd85441db36cebc9ed8c808b24e61791ed90f9313e627"
+    },
+    {
+      "path": "docs/benchmarks/m5.4/data/live/budget.json",
+      "bytes": 1255,
+      "sha256": "7263f712291ca23879707a368774b723aa195884d382e72cc3330577b0a4c966"
+    },
+    {
+      "path": "docs/benchmarks/m5.4/data/live/cache_verification.jsonl",
+      "bytes": 300,
+      "sha256": "dcdad38d092351c44e737e21864d41e9063eb6dd16eff80c40eb0340d8d229ab"
+    },
+    {
+      "path": "docs/benchmarks/m5.4/data/live/calls.jsonl",
+      "bytes": 115110,
+      "sha256": "a5b41d76d100de5d34cd1389719de4717af07825a7a97bcbe7e64113a41a59eb"
+    },
+    {
+      "path": "docs/benchmarks/m5.4/data/live/diag_followup.jsonl",
+      "bytes": 9100,
+      "sha256": "dd7f8f164bc7aced89a480b5b883d6030a298f5586a6c86980eda0796322c803"
+    },
+    {
+      "path": "docs/benchmarks/m5.4/data/live/diag_replicates.jsonl",
+      "bytes": 17455,
+      "sha256": "0e9b30f4a0256ac68e345710bb3ad7f5db00adc6e03016dcd14a6072f592ce9f"
+    },
+    {
+      "path": "docs/benchmarks/m5.4/data/live/live_summary.json",
+      "bytes": 15074,
+      "sha256": "01b767ca6b24742ea8dce672bff835e44e6c98cd659334142a5e434476187a36"
+    },
+    {
+      "path": "docs/benchmarks/m5.4/data/live/live_summary.md",
+      "bytes": 3242,
+      "sha256": "90700491ec53ab3fa053aac60c0609497282151d9f0de53afe91cc015046912a"
+    },
+    {
+      "path": "docs/benchmarks/m5.4/data/live/run_meta.json",
+      "bytes": 400,
+      "sha256": "78f162252d1f819a20765ce1c475f9c7811ab5423449f1639c84aeec4d10842f"
+    },
+    {
+      "path": "docs/benchmarks/m5.4/data/live/smoke.jsonl",
+      "bytes": 2036,
+      "sha256": "30a68b21c377cbe3317ac83c5fb308f145be0ccad42706a343b879b628839471"
+    },
+    {
+      "path": "docs/benchmarks/m5.4/data/live/track1_real.jsonl",
+      "bytes": 11916,
+      "sha256": "345c15dbb06cf3e335cf25d941813fa584f394b58bd0b4963cf50fd36ccd56db"
+    },
+    {
+      "path": "docs/benchmarks/m5.4/data/live/track1_tool_first.jsonl",
+      "bytes": 15620,
+      "sha256": "3459f70692ba83f4c08ddcb5a64cf93a77f86e0242c375c1b0350ae66c8f912f"
+    },
+    {
+      "path": "docs/benchmarks/m5.4/data/live/track2_auto.jsonl",
+      "bytes": 15447,
+      "sha256": "41cce926317f9d721c66c4a01a3b94377a97a1b1702d80beb52d04f135572cd5"
+    },
+    {
+      "path": "docs/benchmarks/m5.4/data/live/track2_controlled.jsonl",
+      "bytes": 57962,
+      "sha256": "06d1e5db819041a29bbb2e29eeff0bcc2881d7ba710488b04ab00d72094eea9c"
+    },
+    {
+      "path": "docs/benchmarks/m5.4/README.md",
+      "bytes": 16914,
+      "sha256": "29639dc2d519f167c75233ce5a10b683cefb4d390c76464960cb87d7caad6dc0"
+    }
+  ]
+}

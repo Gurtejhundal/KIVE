@@ -20,7 +20,8 @@ Central index of every completed KIVE milestone report, raw measurement archive,
 | M5.2 Break-Even | [m5.2-results.md](m5.2-results.md) · [m5.2/data/](m5.2/data/) · [charts/m5.2/](charts/m5.2/) | Initial evaluation complete (`499/500`) | Design compact model-facing evidence mode (M5.3) |
 | M5.3 Context Opt | [m5.3-results.md](m5.3-results.md) · [m5.3/data/](m5.3/data/) · [charts/m5.3/](charts/m5.3/) | Initial evaluation archived (`331/500`) | Audit & repair verifier/grading (M5.3.1) |
 | M5.3.1 Corrections | [m5.3.1/README.md](m5.3.1/README.md) · [audit](m5.3.1/audit/KIVE-M5.3.1-audit.md) | Merged (PR #3, `69b5a0a`) | Investigate persistence overhead (M5.3.2) |
-| M5.3.2 Persistence | [m5.3.2/README.md](m5.3.2/README.md) · [data/](m5.3.2/data/) · [charts/](m5.3.2/charts/) | Complete locally (`m5.3.2-persistence-optimization`) | Review/merge before M5.4 |
+| M5.3.2 Persistence | [m5.3.2/README.md](m5.3.2/README.md) · [data/](m5.3.2/data/) · [charts/](m5.3.2/charts/) | Merged (PR #4, `25889cc`; engine-level only) | Prepare real-repo M5.4 evaluation |
+| M5.4 Live Eval & Gap Audit | [m5.4/README.md](m5.4/README.md) · [data/](m5.4/data/) · [../m5.4-protocol.md](../m5.4-protocol.md) | Complete locally (`282/400` calls, `16.0 min`, unpushed) | Fix `KI-21` + run unconfounded M5.5 eval |
 
 ---
 

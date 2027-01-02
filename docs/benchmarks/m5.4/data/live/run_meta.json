@@ -1,0 +1,12 @@
+{
+  "milestone": "M5.4",
+  "model": "qwen2.5-coder:3b",
+  "model_digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+  "ollama_version": "0.40.26",
+  "num_ctx": 8192,
+  "temperature": 0.0,
+  "binary_sha256": "c78e131005d7a14443322c20a2033d37861151e5ce1dc395fa57674e73436ec2",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "max_calls": 400,
+  "max_minutes": 60.0
+}

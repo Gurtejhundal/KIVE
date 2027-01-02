@@ -1,0 +1,541 @@
+{
+  "milestone": "M5.4",
+  "audit_type": "real_unmodified_capability_gap_audit",
+  "repos_audited": 8,
+  "non_test_py_files_audited": 66,
+  "top_static_eligible_files": 2,
+  "supported_verification_coverage_pct": 3.03,
+  "probe_summary": {
+    "total_probes": 17,
+    "find_source_ok": 7,
+    "find_source_ambiguous": 1,
+    "find_source_other": 9,
+    "inspect_fact_verified": 0,
+    "inspect_fact_unknown": 17
+  },
+  "limitation_ranking": [
+    {
+      "category": "strings_and_booleans",
+      "repos_affected": 8,
+      "files_affected": 64,
+      "file_pct": 97.0,
+      "total_occurrences": 5323,
+      "complexity": "Low-Medium",
+      "correctness_risk": "Low-Medium (bool subclasses int in Python; string escape/concat semantics)",
+      "impact": "Prevents verifying version strings, flags, and config labels"
+    },
+    {
+      "category": "unsupported_expressions",
+      "repos_affected": 8,
+      "files_affected": 62,
+      "file_pct": 93.9,
+      "total_occurrences": 9595,
+      "complexity": "Medium-High",
+      "correctness_risk": "High (calls, attribute access, division/bitwise/unary/f-strings, ternary)",
+      "impact": "Prevents evaluating simple computed constants (e.g., shifts, `-1`, `os.getenv`, ternary)"
+    },
+    {
+      "category": "dependency_resolution",
+      "repos_affected": 8,
+      "files_affected": 56,
+      "file_pct": 84.8,
+      "total_occurrences": 286,
+      "complexity": "Medium-High",
+      "correctness_risk": "High (plain imports, multi-name/wildcard imports, stdlib/external deps)",
+      "impact": "Breaks cross-module resolution whenever `import X` or `from a import b, c` appears"
+    },
+    {
+      "category": "collections",
+      "repos_affected": 8,
+      "files_affected": 55,
+      "file_pct": 83.3,
+      "total_occurrences": 1875,
+      "complexity": "Medium-High",
+      "correctness_risk": "High (mutability, aliasing, comprehensions, runtime construction)",
+      "impact": "Blocks static dicts, tuples, sets, lists (e.g., headers/status/char tables)"
+    },
+    {
+      "category": "functions_and_classes",
+      "repos_affected": 8,
+      "files_affected": 54,
+      "file_pct": 81.8,
+      "total_occurrences": 597,
+      "complexity": "High",
+      "correctness_risk": "Very High (control flow, side effects, dynamic dispatch, metaclasses)",
+      "impact": "Marks almost all real-world Python modules static_module=false"
+    },
+    {
+      "category": "source_discovery_and_semantics",
+      "repos_affected": 8,
+      "files_affected": 42,
+      "file_pct": 63.6,
+      "total_occurrences": 115,
+      "complexity": "Medium",
+      "correctness_risk": "Medium-High (docstrings, control flow `if/try/with`, size/module caps, non-ASCII)",
+      "impact": "Even bare module docstrings or `if`/`try` guards fail static_module; >256 KiB or >128 modules hit caps"
+    },
+    {
+      "category": "nested_directories_packages",
+      "repos_affected": 7,
+      "files_affected": 61,
+      "file_pct": 92.4,
+      "total_occurrences": 61,
+      "complexity": "Medium",
+      "correctness_risk": "High (shadowing, __init__.py re-exports, sys.path ambiguity)",
+      "impact": "Blocks src/-layout packages immediately at workspace root"
+    },
+    {
+      "category": "type_annotations",
+      "repos_affected": 7,
+      "files_affected": 52,
+      "file_pct": 78.8,
+      "total_occurrences": 2899,
+      "complexity": "Low-Medium",
+      "correctness_risk": "Medium (TYPE_CHECKING blocks, forward refs, postponed annotations)",
+      "impact": "AnnAssign syntax marks module non-static even for simple constants"
+    },
+    {
+      "category": "relative_imports",
+      "repos_affected": 6,
+      "files_affected": 42,
+      "file_pct": 63.6,
+      "total_occurrences": 280,
+      "complexity": "Medium",
+      "correctness_risk": "High (package context and __package__ resolution)",
+      "impact": "Blocks intra-package dependency chains in 6/8 repos"
+    },
+    {
+      "category": "hex_oct_bin_literals",
+      "repos_affected": 2,
+      "files_affected": 3,
+      "file_pct": 4.5,
+      "total_occurrences": 3,
+      "complexity": "Low",
+      "correctness_risk": "Low (deterministic base-2/8/16 integer parsing with i64 bounds)",
+      "impact": "Blocks integer constants like requests.__version__.__build__ = 0x023402"
+    }
+  ],
+  "repositories": [
+    {
+      "id": "bottle",
+      "repo": "bottlepy/bottle",
+      "license": "MIT",
+      "pinned_sha": "19c42de886f69dafe27f46cf4b0e60c61206277b",
+      "non_test_py_files": 1,
+      "top_static_eligible_files": 0,
+      "category_file_counts": {
+        "strings_and_booleans": 1,
+        "collections": 1,
+        "functions_and_classes": 1,
+        "type_annotations": 1,
+        "dependency_resolution": 1,
+        "unsupported_expressions": 1,
+        "source_discovery_and_semantics": 1
+      },
+      "kive_probes": [
+        {
+          "subdir": ".",
+          "find_query": "Bottle",
+          "find_status": "unknown",
+          "find_excerpts": 0,
+          "find_reason": "no matching symbol",
+          "find_bytes": 50,
+          "find_ms": 5.143,
+          "fact_symbol": "bottle.MAX_PARAMS",
+          "fact_status": "unknown",
+          "fact_value": null,
+          "fact_reason": "missing or excluded module: bottle",
+          "fact_bytes": 66,
+          "fact_ms": 2.078
+        },
+        {
+          "subdir": ".",
+          "find_query": "route",
+          "find_status": "unknown",
+          "find_excerpts": 0,
+          "find_reason": "no matching symbol",
+          "find_bytes": 50,
+          "find_ms": 4.729,
+          "fact_symbol": "bottle.DEBUG",
+          "fact_status": "unknown",
+          "fact_value": null,
+          "fact_reason": "missing or excluded module: bottle",
+          "fact_bytes": 66,
+          "fact_ms": 2.894
+        }
+      ]
+    },
+    {
+      "id": "six",
+      "repo": "benjaminp/six",
+      "license": "MIT",
+      "pinned_sha": "c8e394065cd541a16c040515dc0afb85cf22a7c3",
+      "non_test_py_files": 3,
+      "top_static_eligible_files": 0,
+      "category_file_counts": {
+        "nested_directories_packages": 1,
+        "strings_and_booleans": 3,
+        "collections": 3,
+        "dependency_resolution": 3,
+        "unsupported_expressions": 3,
+        "source_discovery_and_semantics": 2,
+        "functions_and_classes": 1
+      },
+      "kive_probes": [
+        {
+          "subdir": ".",
+          "find_query": "PY3",
+          "find_status": "unknown",
+          "find_excerpts": 0,
+          "find_reason": "no matching symbol",
+          "find_bytes": 50,
+          "find_ms": 12.536,
+          "fact_symbol": "six.PY3",
+          "fact_status": "unknown",
+          "fact_value": null,
+          "fact_reason": "missing or excluded module: six",
+          "fact_bytes": 63,
+          "fact_ms": 2.181
+        },
+        {
+          "subdir": ".",
+          "find_query": "add_metaclass",
+          "find_status": "ambiguous",
+          "find_excerpts": 0,
+          "find_reason": null,
+          "find_bytes": 126,
+          "find_ms": 11.054,
+          "fact_symbol": "six.MAXSIZE",
+          "fact_status": "unknown",
+          "fact_value": null,
+          "fact_reason": "missing or excluded module: six",
+          "fact_bytes": 63,
+          "fact_ms": 2.151
+        }
+      ]
+    },
+    {
+      "id": "iniconfig",
+      "repo": "pytest-dev/iniconfig",
+      "license": "MIT",
+      "pinned_sha": "3ea727eafdc787a008a9ba5f481abd4623607941",
+      "non_test_py_files": 3,
+      "top_static_eligible_files": 0,
+      "category_file_counts": {
+        "nested_directories_packages": 3,
+        "relative_imports": 2,
+        "strings_and_booleans": 3,
+        "collections": 2,
+        "functions_and_classes": 3,
+        "type_annotations": 3,
+        "dependency_resolution": 2,
+        "unsupported_expressions": 3,
+        "source_discovery_and_semantics": 1
+      },
+      "kive_probes": [
+        {
+          "subdir": ".",
+          "find_query": "IniConfig",
+          "find_status": "unknown",
+          "find_excerpts": 0,
+          "find_reason": "no matching symbol",
+          "find_bytes": 50,
+          "find_ms": 3.438,
+          "fact_symbol": "iniconfig.IniConfig",
+          "fact_status": "unknown",
+          "fact_value": null,
+          "fact_reason": "missing or excluded module: iniconfig",
+          "fact_bytes": 69,
+          "fact_ms": 1.185
+        },
+        {
+          "subdir": "src/iniconfig",
+          "find_query": "parse_lines",
+          "find_status": "source",
+          "find_excerpts": 3,
+          "find_reason": null,
+          "find_bytes": 3999,
+          "find_ms": 5.055,
+          "fact_symbol": "_parse.COMMENTCHARS",
+          "fact_status": "unknown",
+          "fact_value": null,
+          "fact_reason": "unsupported or dynamic statement in _parse.py",
+          "fact_bytes": 77,
+          "fact_ms": 2.346
+        }
+      ]
+    },
+    {
+      "id": "tomli",
+      "repo": "hukkin/tomli",
+      "license": "MIT",
+      "pinned_sha": "43a86ade8b795c6ef9b4ec53372a607cd1ed426f",
+      "non_test_py_files": 6,
+      "top_static_eligible_files": 0,
+      "category_file_counts": {
+        "nested_directories_packages": 5,
+        "strings_and_booleans": 5,
+        "collections": 6,
+        "functions_and_classes": 3,
+        "type_annotations": 3,
+        "dependency_resolution": 6,
+        "unsupported_expressions": 5,
+        "source_discovery_and_semantics": 4,
+        "relative_imports": 2
+      },
+      "kive_probes": [
+        {
+          "subdir": ".",
+          "find_query": "loads",
+          "find_status": "unknown",
+          "find_excerpts": 0,
+          "find_reason": "no matching symbol",
+          "find_bytes": 50,
+          "find_ms": 7.468,
+          "fact_symbol": "tomli.loads",
+          "fact_status": "unknown",
+          "fact_value": null,
+          "fact_reason": "missing or excluded module: tomli",
+          "fact_bytes": 65,
+          "fact_ms": 2.072
+        },
+        {
+          "subdir": "src/tomli",
+          "find_query": "parse_basic_str",
+          "find_status": "source",
+          "find_excerpts": 2,
+          "find_reason": null,
+          "find_bytes": 3737,
+          "find_ms": 8.567,
+          "fact_symbol": "_parser.ASCII_CTRL",
+          "fact_status": "unknown",
+          "fact_value": null,
+          "fact_reason": "unsupported or dynamic statement in _parser.py",
+          "fact_bytes": 78,
+          "fact_ms": 6.813
+        }
+      ]
+    },
+    {
+      "id": "itsdangerous",
+      "repo": "pallets/itsdangerous",
+      "license": "BSD-3-Clause",
+      "pinned_sha": "672971d66a2ef9f85151e53283113f33d642dabd",
+      "non_test_py_files": 8,
+      "top_static_eligible_files": 0,
+      "category_file_counts": {
+        "nested_directories_packages": 8,
+        "relative_imports": 6,
+        "strings_and_booleans": 7,
+        "collections": 5,
+        "functions_and_classes": 7,
+        "type_annotations": 7,
+        "dependency_resolution": 7,
+        "unsupported_expressions": 7,
+        "source_discovery_and_semantics": 1
+      },
+      "kive_probes": [
+        {
+          "subdir": ".",
+          "find_query": "Signer",
+          "find_status": "unknown",
+          "find_excerpts": 0,
+          "find_reason": "no matching symbol",
+          "find_bytes": 50,
+          "find_ms": 3.754,
+          "fact_symbol": "itsdangerous.Signer",
+          "fact_status": "unknown",
+          "fact_value": null,
+          "fact_reason": "missing or excluded module: itsdangerous",
+          "fact_bytes": 72,
+          "fact_ms": 1.583
+        },
+        {
+          "subdir": "src/itsdangerous",
+          "find_query": "Signer",
+          "find_status": "source",
+          "find_excerpts": 1,
+          "find_reason": null,
+          "find_bytes": 6212,
+          "find_ms": 7.534,
+          "fact_symbol": "signer.Signer",
+          "fact_status": "unknown",
+          "fact_value": null,
+          "fact_reason": "missing or excluded module: signer",
+          "fact_bytes": 66,
+          "fact_ms": 1.665
+        }
+      ]
+    },
+    {
+      "id": "python-dotenv",
+      "repo": "theskumar/python-dotenv",
+      "license": "BSD-3-Clause",
+      "pinned_sha": "3343253353f8a1a3acef6b2563c8f9a5d3206a4c",
+      "non_test_py_files": 8,
+      "top_static_eligible_files": 1,
+      "category_file_counts": {
+        "nested_directories_packages": 8,
+        "relative_imports": 5,
+        "strings_and_booleans": 8,
+        "collections": 5,
+        "functions_and_classes": 6,
+        "type_annotations": 5,
+        "dependency_resolution": 6,
+        "unsupported_expressions": 7,
+        "source_discovery_and_semantics": 2
+      },
+      "kive_probes": [
+        {
+          "subdir": ".",
+          "find_query": "load_dotenv",
+          "find_status": "unknown",
+          "find_excerpts": 0,
+          "find_reason": "no matching symbol",
+          "find_bytes": 50,
+          "find_ms": 5.21,
+          "fact_symbol": "dotenv.load_dotenv",
+          "fact_status": "unknown",
+          "fact_value": null,
+          "fact_reason": "missing or excluded module: dotenv",
+          "fact_bytes": 66,
+          "fact_ms": 1.899
+        },
+        {
+          "subdir": "src/dotenv",
+          "find_query": "__version__",
+          "find_status": "source",
+          "find_excerpts": 1,
+          "find_reason": null,
+          "find_bytes": 285,
+          "find_ms": 10.937,
+          "fact_symbol": "version.__version__",
+          "fact_status": "unknown",
+          "fact_value": null,
+          "fact_reason": "unsupported integer expression",
+          "fact_bytes": 62,
+          "fact_ms": 1.432
+        }
+      ]
+    },
+    {
+      "id": "requests",
+      "repo": "psf/requests",
+      "license": "Apache-2.0",
+      "pinned_sha": "c184a0aa7339f34552864ca8adcd1b9b5191e9ea",
+      "non_test_py_files": 20,
+      "top_static_eligible_files": 1,
+      "category_file_counts": {
+        "strings_and_booleans": 20,
+        "collections": 17,
+        "dependency_resolution": 16,
+        "unsupported_expressions": 19,
+        "source_discovery_and_semantics": 19,
+        "nested_directories_packages": 19,
+        "relative_imports": 14,
+        "functions_and_classes": 16,
+        "type_annotations": 16,
+        "hex_oct_bin_literals": 2
+      },
+      "kive_probes": [
+        {
+          "subdir": ".",
+          "find_query": "__build__",
+          "find_status": "unknown",
+          "find_excerpts": 0,
+          "find_reason": "no matching symbol",
+          "find_bytes": 50,
+          "find_ms": 5.615,
+          "fact_symbol": "requests.__version__.__build__",
+          "fact_status": "unknown",
+          "fact_value": null,
+          "fact_reason": "missing or excluded module: requests",
+          "fact_bytes": 68,
+          "fact_ms": 1.387
+        },
+        {
+          "subdir": "src/requests",
+          "find_query": "__build__",
+          "find_status": "source",
+          "find_excerpts": 1,
+          "find_reason": null,
+          "find_bytes": 291,
+          "find_ms": 22.31,
+          "fact_symbol": "__version__.__build__",
+          "fact_status": "unknown",
+          "fact_value": null,
+          "fact_reason": "expected a decimal integer",
+          "fact_bytes": 58,
+          "fact_ms": 1.475
+        },
+        {
+          "subdir": "src/requests",
+          "find_query": "PreparedRequest",
+          "find_status": "source",
+          "find_excerpts": 1,
+          "find_reason": null,
+          "find_bytes": 14972,
+          "find_ms": 22.71,
+          "fact_symbol": "models.PreparedRequest",
+          "fact_status": "unknown",
+          "fact_value": null,
+          "fact_reason": "unsupported or dynamic statement in models.py",
+          "fact_bytes": 77,
+          "fact_ms": 6.465
+        }
+      ]
+    },
+    {
+      "id": "click",
+      "repo": "pallets/click",
+      "license": "BSD-3-Clause",
+      "pinned_sha": "fb0a8e1a6283e5267478120a6cc0a01909fff3b0",
+      "non_test_py_files": 17,
+      "top_static_eligible_files": 0,
+      "category_file_counts": {
+        "nested_directories_packages": 17,
+        "relative_imports": 13,
+        "strings_and_booleans": 17,
+        "functions_and_classes": 17,
+        "type_annotations": 17,
+        "unsupported_expressions": 17,
+        "source_discovery_and_semantics": 12,
+        "collections": 16,
+        "hex_oct_bin_literals": 1,
+        "dependency_resolution": 15
+      },
+      "kive_probes": [
+        {
+          "subdir": ".",
+          "find_query": "Command",
+          "find_status": "unknown",
+          "find_excerpts": 0,
+          "find_reason": "no matching symbol",
+          "find_bytes": 50,
+          "find_ms": 5.395,
+          "fact_symbol": "click.Command",
+          "fact_status": "unknown",
+          "fact_value": null,
+          "fact_reason": "missing or excluded module: click",
+          "fact_bytes": 65,
+          "fact_ms": 1.955
+        },
+        {
+          "subdir": "src/click",
+          "find_query": "echo",
+          "find_status": "source",
+          "find_excerpts": 1,
+          "find_reason": null,
+          "find_bytes": 3875,
+          "find_ms": 43.637,
+          "fact_symbol": "_compat.CYGWIN",
+          "fact_status": "unknown",
+          "fact_value": null,
+          "fact_reason": "unsupported or dynamic statement in _compat.py",
+          "fact_bytes": 78,
+          "fact_ms": 4.493
+        }
+      ]
+    }
+  ]
+}

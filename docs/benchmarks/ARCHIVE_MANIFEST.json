@@ -7,8 +7,8 @@
   "files": [
     {
       "path": "docs/benchmarks/README.md",
-      "bytes": 16696,
-      "sha256": "54e81fd2f294b562fbc9ad7087b10362b12bdb054d5286a0924d581c39388b7b"
+      "bytes": 16934,
+      "sha256": "5a302206c1ed61af21ea383510fab0b04d7c2f73552c2eec889f2bf5cc9d7811"
     },
     {
       "path": "docs/benchmarks/charts/m5.1/01_ollama_pilot_overview.png",
