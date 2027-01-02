@@ -1,6 +1,6 @@
 # KIVE architecture and design goals
 
-Source remains authoritative. M1 and M2 implement the static subset described in [the reader guide](m1.md) and [the persistence guide](m2.md). The sections below also describe longer-term design goals.
+Source remains authoritative. M1 and M2 implement the initial flat static subset described in [the reader guide](m1.md) and [the persistence guide](m2.md). M5.5 expands this conservatively to `python-flat-v4` (`FactValue`, hex/bin/oct literals, docstrings, constant expressions, nested `src/` package layouts, static relative imports, undecorated `def` coexistence) with context-aware `KI-21` restrictions ([design](m5.5-capability-expansion.md) · [security policy](security-policy.md)). The sections below also describe longer-term design goals.
 
 ## Read Engine
 Resolve a task into relevant symbols, claims and evidence. Rank candidates using lexical, structural and optionally semantic retrieval. Prefer compact valid evidence when sufficient; expand to source excerpts or full files when uncertainty warrants it.
