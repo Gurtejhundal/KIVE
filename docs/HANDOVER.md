@@ -97,7 +97,8 @@ See [RESEARCH_HISTORY.md](RESEARCH_HISTORY.md) for full chronological evidence c
 | **M5.3.1** | Unicode identifier policy v3, 128-bit refs, grading/routing/ledger fixes, offline attribution | Complete & merged (PR #3, `69b5a0a`) | [m5.3.1 report](benchmarks/m5.3.1/README.md) · [audit](benchmarks/m5.3.1/audit/KIVE-M5.3.1-audit.md) |
 | **M5.3.2** | Persistence profiling, verified L1 read-through, cold-scope skip, `Tiered` seed, 5-strategy break-even (engine-level only) | Merged (PR #4, `25889cc`) | [m5.3.2 report](benchmarks/m5.3.2/README.md) · [charts](benchmarks/m5.3.2/charts/) |
 | **M5.4** | Live `qwen2.5-coder:3b` eval (`282/400` calls, `16.0 min`), 8-repo capability audit, `KI-21` discovery | Merged (PR #5, `076d457`) | [m5.4 report](benchmarks/m5.4/README.md) · [protocol](m5.4-protocol.md) |
-| **M5.5** | `KI-21` security policy, `python-flat-v4`, `src/` packages/relative imports, `KI-22` harness | Complete locally (`m5.5-capability-expansion`, **unpushed/unmerged**) | [m5.5 design](m5.5-capability-expansion.md) · [security](security-policy.md) · [eval](benchmarks/m5.5/README.md) |
+| **M5.5** | `KI-21` security policy, `python-flat-v4`, `src/` packages/relative imports, `KI-22` harness | Merged (PR #6, `3e50d83`) | [m5.5 design](m5.5-capability-expansion.md) · [security](security-policy.md) · [eval](benchmarks/m5.5/README.md) |
+| **M5.6** | `python-flat-v5` selective verification, 3 `v4` soundness fixes, `sensitive.rs` hardening, live-eval prep | Complete locally (`m5.6-selective-verification`, **unpushed/unmerged**) | [m5.6 design](m5.6-selective-verification.md) · [eval](benchmarks/m5.6/README.md) |
 
 ## 7. Current Implementation Status
 

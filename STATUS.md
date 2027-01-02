@@ -1,6 +1,16 @@
 # KIVE status
 
-## M5.5 practical capability expansion (2027-01-02, local branch `m5.5-capability-expansion`)
+## M5.6 selective knowledge verification (2027-01-02, local branch `m5.6-selective-verification`)
+
+PR #6 (`m5.5-capability-expansion`, including the policy-versioned M5.4 oracle fix `0e359f3`) passed Ubuntu, Windows, and macOS CI on push (`53290046797`) and PR (`53290062048`) and merged into `main` at **`3e50d83`**. Branched locally to `m5.6-selective-verification` (**unpushed, unmerged** awaiting owner review).
+
+- **`python-flat-v5` selective symbol verification** (`python-flat-v5/ts-0.27.3/python-0.25.0/selective-v1`, isolates v2/v3/v4 SQLite scopes, zero schema change): closed three real `v4` soundness holes (`def` default/annotation calls + `global` mutation, `/` operator like `1 / 0` in `static_rhs`, unused-import `sys.modules` side effects via `imports_modules` in `verifier.rs` and `scoped.rs`), and added conservative selective admission for provably side-effect-free siblings (pure literals/containers, pure zero-base/`object`-base classes, pure multi-name/module imports, unrelated `global Y`). Distinct `selective_static_*` scope labels.
+- **Adversarial `sensitive.rs` hardening:** closed bypass gaps (annotated assignments, triple-quoted multiline strings, string prefixes, escape-aware quote scanning with UTF-8-safe byte comparisons, concatenated literals, dict credential entries, non-empty secret default args, `export`, `.envrc`, `secrets.{json,yaml,yml,toml}`). Zero canary leaks into responses or SQLite bytes; `0/66` false drops on real libraries.
+- **Matched 8-repo evaluation (ALL `57` top-level constants across `66` non-test `.py` files):** `find_source` `24/24` (separate from facts), `inspect_fact` **`11/57` full-module** (`2/66` files: `requests.__version__` `10` + `dotenv.version` `1`), **`0/57` additional selective** on unmodified upstream repos (`0` false+, `0` false `sensitive` drops, `0` stale; abstentions: `21` `future_import`/mixed control-flow, `15` dynamic hazards, `8` `sys.path` exprs, `2` `re.compile` calls). Separate derived mixed-module overlay: **`9/9` passed** (`0` stale).
+- **Unconfounded live-eval prep (dry-run only, zero inference/downloads/paid APIs):** [benchmarks/m56/live_protocol.py](benchmarks/m56/live_protocol.py) (`qwen2.5-coder:3b`, 5-arm single-variable contrasts, matched reasoning/schema, verified cache receipts, `authorized_live = False`).
+- **Validation:** `test_m56_protocol.py`, `test_m54.py`, `test_m55_harness.py`, `test_budget_safety.py`, `test_review.py`, `test_corrections.py`, `128` licenses, `8/8` MCP clients passed. Rust `fmt`, `clippy -D warnings`, `74/74` tests (1 ignored), release build verified. See [M5.6 design](docs/m5.6-selective-verification.md) · [8-repo eval](docs/benchmarks/m5.6/README.md).
+
+## M5.5 practical capability expansion (merged in PR #6, `3e50d83`)
 
 PR #5 (`m5.4-real-world-evaluation`) passed Ubuntu, Windows, and macOS CI on push (`53287464320`) and PR (`53287485592`) and merged into `main` at **`076d457bea29de748a79a66b3f63925759262160`**. Branched locally to `m5.5-capability-expansion` (**unpushed, unmerged** awaiting owner review).
 

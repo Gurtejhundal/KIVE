@@ -22,7 +22,8 @@ Central index of every completed KIVE milestone report, raw measurement archive,
 | M5.3.1 Corrections | [m5.3.1/README.md](m5.3.1/README.md) · [audit](m5.3.1/audit/KIVE-M5.3.1-audit.md) | Merged (PR #3, `69b5a0a`) | Investigate persistence overhead (M5.3.2) |
 | M5.3.2 Persistence | [m5.3.2/README.md](m5.3.2/README.md) · [data/](m5.3.2/data/) · [charts/](m5.3.2/charts/) | Merged (PR #4, `25889cc`; engine-level only) | Prepare real-repo M5.4 evaluation |
 | M5.4 Live Eval & Gap Audit | [m5.4/README.md](m5.4/README.md) · [data/](m5.4/data/) · [../m5.4-protocol.md](../m5.4-protocol.md) | Merged (PR #5, `076d457`) | Fix `KI-21`/`KI-22` & expand subset (M5.5) |
-| M5.5 Capability Expansion | [m5.5/README.md](m5.5/README.md) · [data/](m5.5/data/) · [../m5.5-capability-expansion.md](../m5.5-capability-expansion.md) · [security](../security-policy.md) | Complete locally (**unpushed/unmerged**) | Owner review before push/merge |
+| M5.5 Capability Expansion | [m5.5/README.md](m5.5/README.md) · [data/](m5.5/data/) · [../m5.5-capability-expansion.md](../m5.5-capability-expansion.md) · [security](../security-policy.md) | Merged (PR #6, `3e50d83`) | Investigate selective symbol verification (M5.6) |
+| M5.6 Selective Verification | [m5.6/README.md](m5.6/README.md) · [data/](m5.6/data/) · [../m5.6-selective-verification.md](../m5.6-selective-verification.md) | Complete locally (**unpushed/unmerged**) | Owner review & optional live-eval authorization |
 
 ---
 

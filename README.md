@@ -2,7 +2,7 @@
 
 **Knowledge Indexing and Verification Engine**
 
-[M5.3.1 corrective report](docs/benchmarks/m5.3.1/README.md) · [Independent audit](docs/benchmarks/m5.3.1/audit/KIVE-M5.3.1-audit.md) · [Benchmark methodology](benchmarks/m53/README.md) · [Raw evidence](docs/benchmarks/m5.3.1/runs/) · [Research history](docs/RESEARCH_HISTORY.md) · [Known issues](docs/KNOWN_ISSUES.md) · [Roadmap](ROADMAP.md)
+[M5.6 selective verification](docs/benchmarks/m5.6/README.md) · [M5.5 capability expansion](docs/benchmarks/m5.5/README.md) · [M5.3.1 corrective report](docs/benchmarks/m5.3.1/README.md) · [Independent audit](docs/benchmarks/m5.3.1/audit/KIVE-M5.3.1-audit.md) · [Benchmark methodology](benchmarks/m53/README.md) · [Raw evidence](docs/benchmarks/m5.3.1/runs/) · [Research history](docs/RESEARCH_HISTORY.md) · [Known issues](docs/KNOWN_ISSUES.md) · [Roadmap](ROADMAP.md)
 
 An open-source research infrastructure for persistent, verifiable knowledge reuse in AI agents.
 
