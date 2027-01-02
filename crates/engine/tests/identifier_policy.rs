@@ -34,7 +34,13 @@ fn identifier_admission_is_consistent_through_edits_and_restarts() {
             write("# K\nLABEL = 'π'\nK = 30\nV = K * 60\n");
             let s = session();
             for _ in 0..3 {
-                assert!(matches!(query(&s), Response::Verified { value: 1800, .. }));
+                assert!(matches!(
+                    query(&s),
+                    Response::Verified {
+                        value: kive_core::FactValue::Int(1800),
+                        ..
+                    }
+                ));
             }
             for src in [
                 "K = 30\nK = 45\nV = K * 60\n",
@@ -53,7 +59,13 @@ fn identifier_admission_is_consistent_through_edits_and_restarts() {
                 );
             }
             write("from rates import M as K\nV = K * 60\n");
-            assert!(matches!(query(&s), Response::Verified { value: 2700, .. }));
+            assert!(matches!(
+                query(&s),
+                Response::Verified {
+                    value: kive_core::FactValue::Int(2700),
+                    ..
+                }
+            ));
             fs::write(root.join("rates.py"), "M = 45\nＭ = 10\n").unwrap();
             assert!(matches!(query(&s), Response::Unknown { .. }));
             drop(s);
@@ -82,7 +94,10 @@ fn legacy_policy_cannot_supply_l2_analyses_or_facts() {
     };
     assert!(matches!(
         query(Strategy::Persistent).0,
-        Response::Verified { value: 3, .. }
+        Response::Verified {
+            value: kive_core::FactValue::Int(3),
+            ..
+        }
     ));
     let legacy = "python-flat-v2/ts-0.27.3/python-0.25.0/i64-v1";
     assert_ne!(kive_core::verifier_version(), legacy);
@@ -93,7 +108,13 @@ fn legacy_policy_cannot_supply_l2_analyses_or_facts() {
     drop(conn);
     for mode in [Strategy::Tiered, Strategy::Persistent] {
         let (r, stats, _) = query(mode);
-        assert!(matches!(r, Response::Verified { value: 3, .. }));
+        assert!(matches!(
+            r,
+            Response::Verified {
+                value: kive_core::FactValue::Int(3),
+                ..
+            }
+        ));
         assert_eq!((stats.parses, stats.reused_facts), (1, 0));
     }
     assert_eq!(query(Strategy::Persistent).1.reused_facts, 1);

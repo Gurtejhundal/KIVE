@@ -1,6 +1,16 @@
 # KIVE status
 
-## M5.4 live evaluation & real-world capability assessment (2027-01-02, local branch `m5.4-real-world-evaluation`)
+## M5.5 practical capability expansion (2027-01-02, local branch `m5.5-capability-expansion`)
+
+PR #5 (`m5.4-real-world-evaluation`) passed Ubuntu, Windows, and macOS CI on push (`53287464320`) and PR (`53287485592`) and merged into `main` at **`076d457bea29de748a79a66b3f63925759262160`**. Branched locally to `m5.5-capability-expansion` (**unpushed, unmerged** awaiting owner review).
+
+- **`KI-21` fixed** (`crates/engine/src/sensitive.rs`, [docs/security-policy.md](docs/security-policy.md)): replaced blanket substring exclusion with separated path/content/verification/disclosure policies and explicit `Response::Restricted { path, reason }`. Eliminated all `11/66` false-positive drops on ordinary library code while protecting PEM blocks, token prefixes, Bearer tokens, and hardcoded secret assignments.
+- **`python-flat-v4` implemented** (`python-flat-v4/ts-0.27.3/python-0.25.0/values-v1`, isolates v2/v3 scopes): `FactValue` (`Int`, `Bool`, `Str`, immutable `Tuple`, zero coercion), hex/bin/oct literals with `_`, leading docstrings, constant expressions (`+ - * // % | & ^ << >>`, unary, `str + str`), typed assignments, undecorated `def` coexistence (`class` bodies conservatively rejected), bounded nested `src/` package layouts, and static relative imports.
+- **`KI-22` fixed** (`benchmarks/m55/autonomous_harness.py`): arm-specific prompts/examples (zero cross-arm leakage), matched schemas, fallback guidance, unproductive-call loop guard, and `model_failure` vs `kive_failure` attribution.
+- **Same 8 unmodified pinned repos:** `find_source` root probes `0/8 → 24/24` (`bottle.Bottle` line `585` verified w/ `--max-bytes 32768`; `six.PY3`, `itsdangerous.signer.Signer` `source`), `inspect_fact` `0 → 8` exact facts (`requests.__version__.__build__ = 144386`, `dotenv.version.__version__ = "1.2.5"`), `0` false positives, `0` false `sensitive` drops, `0` stale; derived `src/`-package overlay `6/6` passed.
+- **Validation:** `fmt`, `clippy -D warnings`, **`70/70`** Rust tests (1 ignored), release build, `128` licenses, **`8/8`** MCP clients, `test_m55_harness.py`, `test_budget_safety.py`. See [M5.5 report](docs/benchmarks/m5.5/README.md) · [design](docs/m5.5-capability-expansion.md).
+
+## M5.4 live evaluation & real-world capability assessment (merged in PR #5, `076d457`)
 
 Completed authorized `qwen2.5-coder:3b` Q4_K_M (`f72c60cabf62...`, Ollama `0.40.26`) live evaluation within budget (**`282/400` calls**, **`962.2 s` / `16.0 min`**, `\$0` paid APIs, unpushed/unmerged). Experimental cold/warm worker-reset probes verified (`0` → `33` cached tokens, `3,094 ms` → `187 ms`); `D_kive_persistent` restarts confirmed `verified_warm_storage` (`parses=0, reused_facts=3`).
 

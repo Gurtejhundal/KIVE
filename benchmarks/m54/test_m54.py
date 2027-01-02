@@ -43,9 +43,13 @@ def test_oracle_never_executes_and_covers_edge_cases() -> None:
         res = m54_oracle.verify_fact(ws, "trap.X")
         assert res.status == "unknown"
 
-        # Hex literal (mirrors psf/requests __version__.py)
+        # Hex literal (mirrors psf/requests __version__.py):
+        # frozen python-flat-v3 oracle rejects it; explicit python-flat-v4 oracle verifies 144386.
         (ws / "hexmod.py").write_text("__build__ = 0x023402\n", encoding="utf-8")
         assert m54_oracle.verify_fact(ws, "hexmod.__build__").status == "unknown"
+        assert m54_oracle.verify_fact(ws, "hexmod.__build__", policy="python-flat-v3").status == "unknown"
+        v4_hex = m54_oracle.verify_fact(ws, "hexmod.__build__", policy="python-flat-v4")
+        assert v4_hex.status == "verified" and v4_hex.value == 144386
 
         # Boolean must not be accepted as int
         (ws / "boolmod.py").write_text("FLAG = True\n", encoding="utf-8")
@@ -152,6 +156,8 @@ def test_live_guard_and_mock_e2e() -> None:
             audit_every_verified=True,
         )
         assert meta["total_rows"] == 2 * 6 * 11
+        assert meta["oracle_policy"] in m54_oracle.SUPPORTED_POLICIES
+        assert meta["kive_verifier_version"].startswith(f"{meta['oracle_policy']}/")
         summary = m54_analyze.analyze_run(out, resamples=500)
         assert summary["is_mock"] is True
         for arm, s in summary["arms"].items():

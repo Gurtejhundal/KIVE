@@ -22,7 +22,7 @@ CREATE TABLE facts (
     module TEXT NOT NULL,
     symbol TEXT NOT NULL,
     signature TEXT NOT NULL,
-    value INTEGER NOT NULL,
+    value TEXT NOT NULL,
     checksum TEXT NOT NULL,
     dirty INTEGER NOT NULL CHECK(dirty IN (0,1)),
     PRIMARY KEY(scope, symbol)

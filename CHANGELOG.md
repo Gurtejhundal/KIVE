@@ -1,6 +1,12 @@
 # KIVE changelog
 
-## M5.4 live evaluation & capability audit (`m5.4-real-world-evaluation`, local)
+## M5.5 practical capability expansion (`m5.5-capability-expansion`, local unmerged)
+
+- Fix `KI-21` with context-aware `crates/engine/src/sensitive.rs`, separated discovery/content/verification/disclosure policies, and explicit `Response::Restricted` across engine, CLI, and MCP schemas ([docs/security-policy.md](docs/security-policy.md)).
+- Implement `python-flat-v4/ts-0.27.3/python-0.25.0/values-v1`: `FactValue` (`Int`, `Bool`, `Str`, immutable `Tuple`, tagged SQLite storage, zero coercion), hex/bin/oct literals with `_`, leading docstrings, constant expressions, typed assignments, undecorated `def` coexistence, bounded nested `src/` package roots, and static relative imports.
+- Fix `KI-22` in `benchmarks/m55/autonomous_harness.py` (arm-specific prompts, zero cross-arm leakage, unproductive-call loop guard, `model_failure` vs `kive_failure` attribution). Evaluate same 8 pinned repos ([docs/benchmarks/m5.5/README.md](docs/benchmarks/m5.5/README.md)). Zero new Cargo dependencies.
+
+## M5.4 live evaluation & capability audit (merged in PR #5, `076d457`)
 
 - Add `benchmarks/m54/{capability_audit,ollama_worker,live_eval,analyze_live,followup_diag,followup_replicates}.py`, run local `qwen2.5-coder:3b` Q4_K_M (`282/400` calls, `16.0 min`, zero paid APIs), reconcile `analyze.py` targets (`0` false+, `0` stale, `0 pp` delta), archive sanitized records under `docs/benchmarks/m5.4/`, and document `KI-21` (`workspace::sensitive(&text)` drops `11/66` unmodified files).
 

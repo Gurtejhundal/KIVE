@@ -66,7 +66,10 @@ fn main() {
         );
         assert!(matches!(
             r,
-            kive_core::Response::Verified { value: 1800, .. }
+            kive_core::Response::Verified {
+                value: kive_core::FactValue::Int(1800),
+                ..
+            }
         ));
 
         let fresh_us = time_n(rounds, || {
@@ -80,7 +83,10 @@ fn main() {
             );
             assert!(matches!(
                 r,
-                kive_core::Response::Verified { value: 1800, .. }
+                kive_core::Response::Verified {
+                    value: kive_core::FactValue::Int(1800),
+                    ..
+                }
             ));
         });
         let pers_us = time_n(rounds, || {
@@ -94,7 +100,10 @@ fn main() {
             );
             assert!(matches!(
                 r,
-                kive_core::Response::Verified { value: 1800, .. }
+                kive_core::Response::Verified {
+                    value: kive_core::FactValue::Int(1800),
+                    ..
+                }
             ));
         });
         let sess_pers = kive_core::Session::new(
@@ -127,7 +136,10 @@ fn main() {
             });
             assert!(matches!(
                 r,
-                kive_core::Response::Verified { value: 1800, .. }
+                kive_core::Response::Verified {
+                    value: kive_core::FactValue::Int(1800),
+                    ..
+                }
             ));
         });
         let mem_us = time_n(rounds, || {
@@ -136,7 +148,10 @@ fn main() {
             });
             assert!(matches!(
                 r,
-                kive_core::Response::Verified { value: 1800, .. }
+                kive_core::Response::Verified {
+                    value: kive_core::FactValue::Int(1800),
+                    ..
+                }
             ));
         });
         let tiered_us = time_n(rounds, || {
@@ -145,7 +160,10 @@ fn main() {
             });
             assert!(matches!(
                 r,
-                kive_core::Response::Verified { value: 1800, .. }
+                kive_core::Response::Verified {
+                    value: kive_core::FactValue::Int(1800),
+                    ..
+                }
             ));
         });
         println!(

@@ -1,5 +1,6 @@
-use crate::reader::{field, text, Catalog, Kind};
+use crate::reader::{field, parse_python_int, parse_python_str, text, Catalog, Kind};
 use crate::store::{Fact, Memo, Store};
+use crate::value::FactValue;
 use crate::{Excerpt, Response, Stats};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -7,9 +8,9 @@ use tree_sitter::Node;
 
 const MAX_DEPTH: usize = 48;
 pub(crate) const MAX_VISITS: usize = 4096;
+const MAX_TUPLE_ITEMS: usize = 64;
+const MAX_STR_BYTES: usize = 4096;
 
-// A bounded postorder program is independent of Tree-sitter's node lifetimes.
-// Store source references separately from the operations that use their values.
 #[derive(Serialize, Deserialize)]
 pub struct Expression {
     program: Vec<Op>,
@@ -20,10 +21,22 @@ pub struct Expression {
 
 #[derive(Serialize, Deserialize)]
 enum Op {
-    Integer(i64),
+    Value(FactValue),
     Input,
     Add,
-    Multiply,
+    Sub,
+    Mul,
+    FloorDiv,
+    FloorMod,
+    BitOr,
+    BitAnd,
+    BitXor,
+    LShift,
+    RShift,
+    UnaryPos,
+    UnaryNeg,
+    UnaryInvert,
+    MakeTuple(usize),
 }
 
 impl Expression {
@@ -54,15 +67,10 @@ impl Expression {
             return Err("expression depth or traversal limit exceeded".into());
         }
         let op = match node.kind() {
-            "integer" => {
-                let digits = text(source, node);
-                if !digits.bytes().all(|c| c.is_ascii_digit())
-                    || (digits.starts_with('0') && !digits.trim_matches('0').is_empty())
-                {
-                    return Err("expected a decimal integer".into());
-                }
-                Op::Integer(digits.parse().map_err(|_| "integer outside i64 range")?)
-            }
+            "integer" => Op::Value(FactValue::Int(parse_python_int(text(source, node))?)),
+            "true" => Op::Value(FactValue::Bool(true)),
+            "false" => Op::Value(FactValue::Bool(false)),
+            "string" => Op::Value(FactValue::Str(parse_python_str(text(source, node))?)),
             "identifier" => {
                 self.names.push((text(source, node).into(), depth));
                 Op::Input
@@ -70,51 +78,188 @@ impl Expression {
             "parenthesized_expression" if node.named_child_count() == 1 => {
                 return self.emit(source, node.named_child(0).unwrap(), depth + 1);
             }
+            "tuple" => {
+                let n = node.named_child_count();
+                if n > MAX_TUPLE_ITEMS {
+                    return Err("tuple exceeds item limit".into());
+                }
+                for child in node.named_children(&mut node.walk()) {
+                    if child.is_extra() {
+                        continue;
+                    }
+                    self.emit(source, child, depth + 1)?;
+                }
+                Op::MakeTuple(n)
+            }
+            "unary_operator" => {
+                let op_node = field(node, "operator")?;
+                let arg = field(node, "argument")?;
+                self.emit(source, arg, depth + 1)?;
+                match text(source, op_node) {
+                    "+" => Op::UnaryPos,
+                    "-" => Op::UnaryNeg,
+                    "~" => Op::UnaryInvert,
+                    _ => return Err("unsupported unary operator".into()),
+                }
+            }
             "binary_operator" => {
                 self.emit(source, field(node, "left")?, depth + 1)?;
                 self.emit(source, field(node, "right")?, depth + 1)?;
                 match text(source, field(node, "operator")?) {
                     "+" => Op::Add,
-                    "*" => Op::Multiply,
+                    "-" => Op::Sub,
+                    "*" => Op::Mul,
+                    "//" => Op::FloorDiv,
+                    "%" => Op::FloorMod,
+                    "|" => Op::BitOr,
+                    "&" => Op::BitAnd,
+                    "^" => Op::BitXor,
+                    "<<" => Op::LShift,
+                    ">>" => Op::RShift,
                     _ => return Err("unsupported operator".into()),
                 }
             }
-            _ => return Err("unsupported integer expression".into()),
+            _ => return Err("unsupported constant expression".into()),
         };
         self.program.push(op);
         Ok(())
     }
 }
 
-fn evaluate(program: &[Op], inputs: &[i64], stats: &mut Stats) -> Result<i64, String> {
-    let mut stack = Vec::<i64>::new();
+fn py_floor_div(a: i64, b: i64) -> Result<i64, String> {
+    if b == 0 {
+        return Err("division by zero".into());
+    }
+    if a == i64::MIN && b == -1 {
+        return Err("integer overflow".into());
+    }
+    let q = a / b;
+    let r = a % b;
+    if r != 0 && (r < 0) != (b < 0) {
+        Ok(q - 1)
+    } else {
+        Ok(q)
+    }
+}
+
+fn py_floor_mod(a: i64, b: i64) -> Result<i64, String> {
+    if b == 0 {
+        return Err("modulo by zero".into());
+    }
+    if a == i64::MIN && b == -1 {
+        return Ok(0);
+    }
+    let r = a % b;
+    if r != 0 && (r < 0) != (b < 0) {
+        Ok(r + b)
+    } else {
+        Ok(r)
+    }
+}
+
+fn evaluate(program: &[Op], inputs: &[FactValue], stats: &mut Stats) -> Result<FactValue, String> {
+    let mut stack = Vec::<FactValue>::new();
     let mut values = inputs.iter();
     for op in program {
         let value = match op {
-            Op::Integer(value) => *value,
-            Op::Input => *values.next().ok_or("missing operand")?,
-            Op::Add | Op::Multiply => {
+            Op::Value(v) => v.clone(),
+            Op::Input => values.next().ok_or("missing operand")?.clone(),
+            Op::UnaryPos | Op::UnaryNeg | Op::UnaryInvert => {
+                let FactValue::Int(x) = stack.pop().ok_or("missing operand")? else {
+                    return Err(
+                        "unary arithmetic requires an integer (booleans do not coerce)".into(),
+                    );
+                };
+                stats.arithmetic += 1;
+                match op {
+                    Op::UnaryPos => FactValue::Int(x),
+                    Op::UnaryNeg => FactValue::Int(x.checked_neg().ok_or("integer overflow")?),
+                    Op::UnaryInvert => FactValue::Int(!x),
+                    _ => unreachable!(),
+                }
+            }
+            Op::MakeTuple(n) => {
+                if stack.len() < *n {
+                    return Err("missing tuple element".into());
+                }
+                let start = stack.len() - n;
+                let items = stack.split_off(start);
+                FactValue::Tuple(items)
+            }
+            Op::Add => {
                 let right = stack.pop().ok_or("missing right operand")?;
                 let left = stack.pop().ok_or("missing left operand")?;
                 stats.arithmetic += 1;
-                if matches!(op, Op::Add) {
-                    left.checked_add(right)
-                } else {
-                    left.checked_mul(right)
+                match (left, right) {
+                    (FactValue::Int(l), FactValue::Int(r)) => {
+                        FactValue::Int(l.checked_add(r).ok_or("integer overflow")?)
+                    }
+                    (FactValue::Str(mut l), FactValue::Str(r)) => {
+                        if l.len().saturating_add(r.len()) > MAX_STR_BYTES {
+                            return Err("string exceeds size limit".into());
+                        }
+                        l.push_str(&r);
+                        FactValue::Str(l)
+                    }
+                    _ => return Err("incompatible operand types for '+'".into()),
                 }
-                .ok_or("integer overflow")?
+            }
+            Op::Sub
+            | Op::Mul
+            | Op::FloorDiv
+            | Op::FloorMod
+            | Op::BitOr
+            | Op::BitAnd
+            | Op::BitXor
+            | Op::LShift
+            | Op::RShift => {
+                let (FactValue::Int(right), FactValue::Int(left)) = (
+                    stack.pop().ok_or("missing right operand")?,
+                    stack.pop().ok_or("missing left operand")?,
+                ) else {
+                    return Err(
+                        "binary arithmetic requires integers (booleans do not coerce)".into(),
+                    );
+                };
+                stats.arithmetic += 1;
+                let out = match op {
+                    Op::Sub => left.checked_sub(right).ok_or("integer overflow")?,
+                    Op::Mul => left.checked_mul(right).ok_or("integer overflow")?,
+                    Op::FloorDiv => py_floor_div(left, right)?,
+                    Op::FloorMod => py_floor_mod(left, right)?,
+                    Op::BitOr => left | right,
+                    Op::BitAnd => left & right,
+                    Op::BitXor => left ^ right,
+                    Op::LShift => {
+                        let sh = u32::try_from(right)
+                            .ok()
+                            .filter(|&n| n <= 62)
+                            .ok_or("shift count out of range")?;
+                        left.checked_shl(sh).ok_or("integer overflow")?
+                    }
+                    Op::RShift => {
+                        let sh = u32::try_from(right)
+                            .ok()
+                            .filter(|&n| n <= 62)
+                            .ok_or("shift count out of range")?;
+                        left >> sh
+                    }
+                    _ => unreachable!(),
+                };
+                FactValue::Int(out)
             }
         };
         stack.push(value);
     }
-    match stack.as_slice() {
-        [value] if values.next().is_none() => Ok(*value),
+    match stack.len() {
+        1 if values.next().is_none() => Ok(stack.pop().unwrap()),
         _ => Err("invalid expression".into()),
     }
 }
 
 struct Verifier<'a> {
     catalog: &'a Catalog<'a>,
+    restricted: &'a BTreeMap<String, &'static str>,
     visiting: BTreeSet<String>,
     facts: &'a mut BTreeMap<String, Fact>,
     cache: Option<&'a Store<'a>>,
@@ -125,14 +270,16 @@ struct Verifier<'a> {
 
 pub fn inspect(
     catalog: &Catalog,
+    restricted: &BTreeMap<String, &'static str>,
     symbol: &str,
     cache: Option<&Store>,
     facts: &mut BTreeMap<String, Fact>,
     stats: &mut Stats,
 ) -> Result<Response, String> {
-    let (module, name) = symbol.split_once('.').ok_or("expected module.name")?;
+    let (module, name) = symbol.rsplit_once('.').ok_or("expected module.name")?;
     let mut verifier = Verifier {
         catalog,
+        restricted,
         visiting: BTreeSet::new(),
         facts,
         cache,
@@ -140,13 +287,23 @@ pub fn inspect(
         remaining: MAX_VISITS,
         stats,
     };
-    let value = verifier.binding(module, name, usize::MAX, 0)?;
-    Ok(Response::Verified {
-        scope: "static_integer_expression",
-        symbol: symbol.into(),
-        value,
-        evidence: verifier.evidence,
-    })
+    match verifier.binding(module, name, usize::MAX, 0) {
+        Ok(value) => Ok(Response::Verified {
+            scope: value.scope_label(),
+            symbol: symbol.into(),
+            value,
+            evidence: verifier.evidence,
+        }),
+        Err(msg) if msg.starts_with("RESTRICTED:") => {
+            let rest = &msg["RESTRICTED:".len()..];
+            let (path, reason) = rest.split_once('|').unwrap_or((rest, "restricted_content"));
+            Ok(Response::Restricted {
+                path: path.to_owned(),
+                reason: reason.to_owned(),
+            })
+        }
+        Err(reason) => Err(reason),
+    }
 }
 
 impl Verifier<'_> {
@@ -158,22 +315,39 @@ impl Verifier<'_> {
         Ok(())
     }
 
+    fn restricted_for_module(&self, module: &str) -> Option<(&str, &'static str)> {
+        for (rel, &reason) in self.restricted {
+            if let Some((k, _)) = crate::workspace::module_key_from_rel(rel) {
+                if k == module {
+                    return Some((rel.as_str(), reason));
+                }
+            }
+        }
+        None
+    }
+
     fn binding(
         &mut self,
         module: &str,
         name: &str,
         before: usize,
         depth: usize,
-    ) -> Result<i64, String> {
+    ) -> Result<FactValue, String> {
         self.stats.io.binding_visits += 1;
         self.visit(depth, 1)?;
         let key = format!("{module}.{name}");
+        if let Some((path, reason)) = self.restricted_for_module(module) {
+            return Err(format!("RESTRICTED:{path}|{reason}"));
+        }
         let symbols = self
             .catalog
             .get(module)
             .ok_or_else(|| format!("missing or excluded module: {module}"))?;
         if !symbols.analysis.static_module {
-            return Err(format!("unsupported or dynamic statement in {module}.py"));
+            return Err(format!(
+                "unsupported or dynamic statement in {}",
+                symbols.rel_path
+            ));
         }
         let binding = symbols.unique(name)?;
         if self.visiting.contains(&key) {
@@ -183,7 +357,7 @@ impl Verifier<'_> {
             return Err(format!("forward binding: {key}"));
         }
         if let Some(fact) = self.facts.get(&key) {
-            return Ok(fact.memo.value);
+            return Ok(fact.memo.value.clone());
         }
         self.visiting.insert(key.clone());
         let mut inputs = vec![];
@@ -196,6 +370,7 @@ impl Verifier<'_> {
                 }
                 ("import", &[Op::Input])
             }
+            Kind::UnresolvedImport(reason) => return Err(reason.clone()),
             Kind::Assignment(expr) => {
                 let expr = expr.as_ref().map_err(Clone::clone)?;
                 self.visit(depth + expr.depth, expr.visits)?;
@@ -212,13 +387,12 @@ impl Verifier<'_> {
                 }
                 ("assignment", &expr.program)
             }
-            Kind::Definition => return Err("expected an integer binding".into()),
+            Kind::Definition => return Err("expected a static constant binding".into()),
         };
 
-        // Every input binding has just been resolved from the observed files.
-        // Equal ordered inputs allow arithmetic reuse even if their paths changed.
         let signature = if self.cache.is_some() {
-            blake3::hash(&serde_json::to_vec(&(role, program, &inputs)).unwrap())
+            let input_tags: Vec<String> = inputs.iter().map(FactValue::to_storage_json).collect();
+            blake3::hash(&serde_json::to_vec(&(role, program, &input_tags)).unwrap())
                 .to_hex()
                 .to_string()
         } else {
@@ -248,7 +422,10 @@ impl Verifier<'_> {
         self.facts.insert(
             key,
             Fact {
-                memo: Memo { signature, value },
+                memo: Memo {
+                    signature,
+                    value: value.clone(),
+                },
                 edges,
                 needs_publish,
                 module: module.into(),
