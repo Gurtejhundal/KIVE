@@ -1339,3 +1339,382 @@ fn minimal_inline_evidence_eviction_concurrency_and_cancel_code() {
     tx.rollback().unwrap();
     cancel_client.close();
 }
+
+fn spawn_minimal_mode(
+    root: &Path,
+    db: Option<&Path>,
+    mode: &str,
+    max_bytes: Option<usize>,
+) -> McpClient {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_kive-mcp"));
+    cmd.arg("--root")
+        .arg(root)
+        .arg("--scoped")
+        .arg("--minimal")
+        .arg("--evidence-mode")
+        .arg(mode);
+    if let Some(db) = db {
+        cmd.arg("--db").arg(db).arg("--strategy").arg("tiered");
+    } else {
+        cmd.arg("--strategy").arg("fresh");
+    }
+    if let Some(max_bytes) = max_bytes {
+        cmd.arg("--max-bytes").arg(max_bytes.to_string());
+    }
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn kive-mcp minimal");
+    let stdin = child.stdin.take().unwrap();
+    let stdout = BufReader::new(child.stdout.take().unwrap());
+    McpClient {
+        child,
+        stdin,
+        stdout,
+        next_id: 1,
+    }
+}
+
+fn call_minimal(c: &mut McpClient, arguments: Value) -> (Value, bool, String) {
+    let reply = c.request(
+        "tools/call",
+        Some(json!({ "name": "kive", "arguments": arguments })),
+    );
+    assert!(
+        reply.get("error").is_none(),
+        "unexpected protocol error: {reply}"
+    );
+    let res = &reply["result"];
+    assert!(res.get("structuredContent").is_none());
+    let is_error = res["isError"].as_bool().unwrap_or(false);
+    let text = res["content"][0]["text"].as_str().unwrap().to_owned();
+    let parsed: Value = serde_json::from_str(&text).unwrap();
+    (parsed, is_error, text)
+}
+
+#[test]
+fn compact_and_compact_source_modes_audit_recovery_and_invalidation() {
+    let f = Fixture::new();
+
+    // 1. Guard: --evidence-mode compact without --minimal fails cleanly at startup.
+    let status = Command::new(env!("CARGO_BIN_EXE_kive-mcp"))
+        .arg("--root")
+        .arg(&f.root)
+        .arg("--evidence-mode")
+        .arg("compact")
+        .status()
+        .unwrap();
+    assert!(!status.success());
+
+    // 2. Full mode preserves 128-bit k<32-hex> refs and full Excerpt objects.
+    let mut full_c = spawn_minimal_mode(&f.root, None, "full", None);
+    full_c.initialize();
+    let (fb, ferr, _) = call_minimal(
+        &mut full_c,
+        json!({ "op": "f", "q": "session.TTL_SECONDS", "e": true }),
+    );
+    assert!(!ferr && fb["value"] == 1800);
+    let full_ref = fb["ref"].as_str().unwrap().to_owned();
+    assert!(full_ref.starts_with('k') && full_ref.len() == 33);
+    assert_eq!(fb["evidence"].as_array().unwrap().len(), 3);
+    for entry in fb["evidence"].as_array().unwrap() {
+        exact(&f.root, entry);
+    }
+    full_c.close();
+
+    // 3. Compact mode emits [path, line] tuples, compact handles, and recovers full audit via op=a.
+    let mut c = spawn_minimal_mode(&f.root, Some(&f.db), "compact", None);
+    c.initialize();
+    let (b, err, txt) = call_minimal(
+        &mut c,
+        json!({ "op": "f", "q": "session.TTL_SECONDS", "e": true }),
+    );
+    assert!(
+        !err && b["status"] == "verified" && b["value"] == 1800,
+        "{b}"
+    );
+    let h1 = b["ref"].as_str().unwrap().to_owned();
+    let parts: Vec<&str> = h1.split('-').collect();
+    assert_eq!(parts.len(), 2);
+    assert_eq!(parts[0].len(), 8);
+    assert_eq!(parts[1], "1");
+    assert!(
+        !txt.contains("digest"),
+        "compact payload must omit full digests: {txt}"
+    );
+    assert_eq!(
+        b["evidence"],
+        json!([["settings.py", 1], ["session.py", 1], ["session.py", 2]])
+    );
+
+    let (eb, eerr, _) = call_minimal(&mut c, json!({ "op": "e", "q": h1 }));
+    assert!(!eerr && eb["status"] == "evidence" && eb["evidence"] == b["evidence"]);
+
+    let (ab, aerr, _) = call_minimal(&mut c, json!({ "op": "a", "q": h1 }));
+    assert!(
+        !aerr
+            && ab["status"] == "audit"
+            && ab["value"] == 1800
+            && ab["symbol"] == "session.TTL_SECONDS"
+    );
+    for entry in ab["evidence"].as_array().unwrap() {
+        exact(&f.root, entry);
+    }
+
+    // e: true rejected on op=a.
+    let bad_a = c.request(
+        "tools/call",
+        Some(json!({ "name": "kive", "arguments": { "op": "a", "q": h1, "e": true } })),
+    );
+    assert_eq!(bad_a["error"]["code"], -32602);
+
+    // Invalid handle rejected.
+    let (inv, ierr, _) = call_minimal(&mut c, json!({ "op": "e", "q": "deadbeef-9" }));
+    assert!(ierr && inv["status"] == "unknown");
+
+    // 4. Compact-source emits [path, line, source] tuples.
+    let mut cs = spawn_minimal_mode(&f.root, None, "compact-source", None);
+    cs.initialize();
+    let (csb, cserr, cstxt) = call_minimal(
+        &mut cs,
+        json!({ "op": "f", "q": "session.TTL_SECONDS", "e": true }),
+    );
+    assert!(!cserr && csb["value"] == 1800);
+    assert!(!cstxt.contains("digest"));
+    assert_eq!(
+        csb["evidence"][0],
+        json!(["settings.py", 1, "MINUTES = 30"])
+    );
+    cs.close();
+
+    // 5. Cross-session isolation: handle h1 rejected by a fresh server on the same AND different workspace.
+    let mut other_same = spawn_minimal_mode(&f.root, Some(&f.db), "compact", None);
+    other_same.initialize();
+    let (xs, xserr, _) = call_minimal(&mut other_same, json!({ "op": "a", "q": h1 }));
+    assert!(xserr && xs["status"] == "unknown");
+    other_same.close();
+
+    let f2 = Fixture::new();
+    let mut other_ws = spawn_minimal_mode(&f2.root, None, "compact", None);
+    other_ws.initialize();
+    let (xw, xwerr, _) = call_minimal(&mut other_ws, json!({ "op": "e", "q": h1 }));
+    assert!(xwerr && xw["status"] == "unknown");
+    other_ws.close();
+
+    // 6. Source modification, comment shift, equal-value rewrite, import switch, delete, restore, unsupported.
+    f.write("settings", "MINUTES = 45\nTHEME = \"dark\"\n");
+    let (st1, st1_err, _) = call_minimal(&mut c, json!({ "op": "a", "q": h1 }));
+    assert!(st1_err && st1["status"] == "unknown");
+
+    let (b2, err2, _) = call_minimal(
+        &mut c,
+        json!({ "op": "f", "q": "session.TTL_SECONDS", "e": true }),
+    );
+    assert!(!err2 && b2["value"] == 2700);
+    let h2 = b2["ref"].as_str().unwrap().to_owned();
+
+    // Comment-only shift invalidates h2 and refreshes line evidence.
+    f.write("settings", "# header\nMINUTES = 45\nTHEME = \"dark\"\n");
+    let (st2, st2_err, _) = call_minimal(&mut c, json!({ "op": "e", "q": h2 }));
+    assert!(st2_err && st2["status"] == "unknown");
+    let (b3, err3, _) = call_minimal(
+        &mut c,
+        json!({ "op": "f", "q": "session.TTL_SECONDS", "e": true }),
+    );
+    assert!(!err3 && b3["value"] == 2700 && b3["evidence"][0] == json!(["settings.py", 2]));
+    let h3 = b3["ref"].as_str().unwrap().to_owned();
+
+    // Equal-value rewrite invalidates h3.
+    f.write(
+        "settings",
+        "# header\nMINUTES = 15 + 30\nTHEME = \"dark\"\n",
+    );
+    let (st3, st3_err, _) = call_minimal(&mut c, json!({ "op": "a", "q": h3 }));
+    assert!(st3_err && st3["status"] == "unknown");
+    let (b4, err4, _) = call_minimal(
+        &mut c,
+        json!({ "op": "f", "q": "session.TTL_SECONDS", "e": true }),
+    );
+    assert!(!err4 && b4["value"] == 2700);
+    let h4 = b4["ref"].as_str().unwrap().to_owned();
+
+    // Equal-value import switching invalidates h4 and updates path.
+    f.write("defaults", "MINUTES = 45\n");
+    f.write(
+        "session",
+        "from defaults import MINUTES\nTTL_SECONDS = MINUTES * 60\n",
+    );
+    let (st4, st4_err, _) = call_minimal(&mut c, json!({ "op": "e", "q": h4 }));
+    assert!(st4_err && st4["status"] == "unknown");
+    let (b5, err5, _) = call_minimal(
+        &mut c,
+        json!({ "op": "f", "q": "session.TTL_SECONDS", "e": true }),
+    );
+    assert!(!err5 && b5["value"] == 2700 && b5["evidence"][0] == json!(["defaults.py", 1]));
+    let h5 = b5["ref"].as_str().unwrap().to_owned();
+
+    // Deletion & restoration.
+    f.delete("defaults");
+    let (del_b, del_err, _) = call_minimal(
+        &mut c,
+        json!({ "op": "f", "q": "session.TTL_SECONDS", "e": true }),
+    );
+    assert!(del_err && del_b["status"] == "unknown" && del_b.get("ref").is_none());
+    let (st5, st5_err, _) = call_minimal(&mut c, json!({ "op": "e", "q": h5 }));
+    assert!(st5_err && st5["status"] == "unknown");
+    f.write("defaults", "MINUTES = 35\n");
+    let (rst_b, rst_err, _) = call_minimal(
+        &mut c,
+        json!({ "op": "f", "q": "session.TTL_SECONDS", "e": true }),
+    );
+    assert!(!rst_err && rst_b["value"] == 2100);
+
+    // Unsupported dynamic declaration.
+    f.write("defaults", "MINUTES = getenv('MINUTES')\n");
+    let (uns, uns_err, _) = call_minimal(
+        &mut c,
+        json!({ "op": "f", "q": "session.TTL_SECONDS", "e": true }),
+    );
+    assert!(uns_err && uns["status"] == "unknown");
+    c.close();
+
+    // 7. Response budget exhaustion on compact op=f and op=a.
+    f.write("defaults", "MINUTES = 30\n");
+    let mut tight = spawn_minimal_mode(&f.root, None, "compact", Some(110));
+    tight.initialize();
+    let (tf, tferr, _) = call_minimal(
+        &mut tight,
+        json!({ "op": "f", "q": "session.TTL_SECONDS", "e": true }),
+    );
+    assert!(
+        tferr
+            && tf["status"] == "unknown"
+            && tf["reason"]
+                .as_str()
+                .unwrap()
+                .contains("insufficient budget")
+    );
+    let (tf2, tf2err, _) =
+        call_minimal(&mut tight, json!({ "op": "f", "q": "session.TTL_SECONDS" }));
+    assert!(!tf2err && tf2["value"] == 1800);
+    let (ta, taerr, _) = call_minimal(&mut tight, json!({ "op": "a", "q": tf2["ref"] }));
+    assert!(
+        taerr
+            && ta["status"] == "unknown"
+            && ta["reason"]
+                .as_str()
+                .unwrap()
+                .contains("insufficient budget")
+    );
+    tight.close();
+}
+
+#[test]
+fn compact_seeded_mixed_edits_100_and_1100() {
+    fn run_seed(seed: u64, edits: usize) -> (usize, usize) {
+        let f = Fixture::new();
+        let mut c = spawn_minimal_mode(&f.root, None, "compact", None);
+        c.initialize();
+        let mut state = seed;
+        let mut next = || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+            (state >> 32) as usize
+        };
+        let mut verified = 0usize;
+        let mut unknowns = 0usize;
+        for step in 0..edits {
+            let pick = next() % 10;
+            let (expected_val, expected_line, expected_mod) = match pick {
+                0..=3 => {
+                    let m = 10 + (step % 50) as i64;
+                    f.write("settings", &format!("MINUTES = {m}\nTHEME = \"dark\"\n"));
+                    f.write(
+                        "session",
+                        "from settings import MINUTES\nTTL_SECONDS = MINUTES * 60\n",
+                    );
+                    (Some(m * 60), 1, "settings.py")
+                }
+                4 => {
+                    let m = 10 + (step % 50) as i64;
+                    let a = m / 2;
+                    let b = m - a;
+                    f.write(
+                        "settings",
+                        &format!("# c{step}\nMINUTES = {a} + {b}\nTHEME = \"dark\"\n"),
+                    );
+                    f.write(
+                        "session",
+                        "from settings import MINUTES\nTTL_SECONDS = MINUTES * 60\n",
+                    );
+                    (Some(m * 60), 2, "settings.py")
+                }
+                5 => {
+                    let m = 15 + (step % 40) as i64;
+                    f.write("defaults", &format!("MINUTES = {m}\n"));
+                    f.write(
+                        "session",
+                        "from defaults import MINUTES\nTTL_SECONDS = MINUTES * 60\n",
+                    );
+                    (Some(m * 60), 1, "defaults.py")
+                }
+                6 | 7 => {
+                    f.write("settings", "MINUTES = getenv('MINUTES')\n");
+                    f.write(
+                        "session",
+                        "from settings import MINUTES\nTTL_SECONDS = MINUTES * 60\n",
+                    );
+                    (None, 0, "")
+                }
+                _ => {
+                    let _ = fs::remove_file(f.root.join("settings.py"));
+                    f.write(
+                        "session",
+                        "from settings import MINUTES\nTTL_SECONDS = MINUTES * 60\n",
+                    );
+                    (None, 0, "")
+                }
+            };
+            let (b, err, _) = call_minimal(
+                &mut c,
+                json!({ "op": "f", "q": "session.TTL_SECONDS", "e": true }),
+            );
+            match expected_val {
+                Some(v) => {
+                    assert!(
+                        !err && b["status"] == "verified" && b["value"] == v,
+                        "seed={seed} step={step}: {b}"
+                    );
+                    assert_eq!(b["evidence"][0], json!([expected_mod, expected_line]));
+                    let (ab, aerr, _) = call_minimal(&mut c, json!({ "op": "a", "q": b["ref"] }));
+                    assert!(!aerr && ab["status"] == "audit" && ab["value"] == v);
+                    for entry in ab["evidence"].as_array().unwrap() {
+                        exact(&f.root, entry);
+                    }
+                    verified += 1;
+                }
+                None => {
+                    assert!(
+                        err && b["status"] == "unknown" && b.get("value").is_none(),
+                        "seed={seed} step={step}: {b}"
+                    );
+                    unknowns += 1;
+                }
+            }
+        }
+        c.close();
+        (verified, unknowns)
+    }
+
+    let (v0, u0) = run_seed(5368945, 100);
+    assert_eq!(v0 + u0, 100);
+    let mut tot_v = 0;
+    let mut tot_u = 0;
+    for s in [100001u64, 100002, 100003, 100004, 100005] {
+        let (v, u) = run_seed(s, 220);
+        tot_v += v;
+        tot_u += u;
+    }
+    assert_eq!(tot_v + tot_u, 1100);
+}
