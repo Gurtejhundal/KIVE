@@ -563,6 +563,9 @@ fn run(
 
 mod scoped;
 
+#[cfg(test)]
+mod profile_m532;
+
 fn parser() -> Result<tree_sitter::Parser, String> {
     let mut parser = tree_sitter::Parser::new();
     parser
@@ -583,11 +586,15 @@ fn analyze(
     name: &str,
     digest: &str,
     source: &str,
+    known_absent: bool,
 ) -> Result<Arc<reader::Analysis>, String> {
     if let Some(mem) = memory {
         if let Some(analysis) = mem.get(root, store::VERSION, name, digest) {
             if let Some(store) = cache {
-                if store.analysis(name, digest)?.is_none() {
+                let exists = !known_absent && store.verify_analysis_checksum(name, digest)?;
+                if exists {
+                    stats.io.lookup(true);
+                } else {
                     store
                         .save_analysis(name, digest, &analysis)
                         .map_err(store::error)?;
@@ -598,7 +605,11 @@ fn analyze(
     }
     let saved = match cache {
         Some(store) => {
-            let saved = store.analysis(name, digest)?;
+            let saved = if known_absent {
+                None
+            } else {
+                store.analysis(name, digest)?
+            };
             stats.io.lookup(saved.is_some());
             saved
         }
@@ -670,6 +681,7 @@ fn index<'a>(
             return Err(format!("ambiguous module: {name}"));
         }
         let digest = digests[name].clone();
+        let known_absent = cache.is_some() && !old.contains_key(name);
         let analysis = analyze(
             &mut parser,
             cache,
@@ -680,6 +692,7 @@ fn index<'a>(
             name,
             &digest,
             source,
+            known_absent,
         )?;
         catalog.insert(
             name.as_str(),

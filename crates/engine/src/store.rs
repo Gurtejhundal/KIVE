@@ -260,6 +260,7 @@ pub fn error(err: rusqlite::Error) -> String {
 pub struct Store<'a> {
     pub tx: Transaction<'a>,
     scope: i64,
+    new_scope: bool,
 }
 
 impl<'a> Store<'a> {
@@ -286,7 +287,7 @@ impl<'a> Store<'a> {
             return Err("incompatible cache format".into());
         }
         let workspace = workspace_id(root).map_err(error)?;
-        let scope = match tx
+        let (scope, new_scope) = match tx
             .prepare_cached(
                 "SELECT id FROM scopes WHERE workspace=?1 AND branch=?2 AND verifier=?3",
             )
@@ -295,22 +296,28 @@ impl<'a> Store<'a> {
             .optional()
             .map_err(error)?
         {
-            Some(scope) => scope,
+            Some(scope) => (scope, false),
             None => {
                 tx.execute(
                     "INSERT OR IGNORE INTO scopes(workspace,branch,verifier) VALUES(?1,?2,?3)",
                     params![workspace, branch, VERSION],
                 )
                 .map_err(error)?;
-                tx.query_row(
-                    "SELECT id FROM scopes WHERE workspace=?1 AND branch=?2 AND verifier=?3",
-                    params![workspace, branch, VERSION],
-                    |r| r.get(0),
-                )
-                .map_err(error)?
+                let id = tx
+                    .query_row(
+                        "SELECT id FROM scopes WHERE workspace=?1 AND branch=?2 AND verifier=?3",
+                        params![workspace, branch, VERSION],
+                        |r| r.get(0),
+                    )
+                    .map_err(error)?;
+                (id, true)
             }
         };
-        Ok(Self { tx, scope })
+        Ok(Self {
+            tx,
+            scope,
+            new_scope,
+        })
     }
 
     /// Read-only lookup of a cached `Analysis` from an existing DB without
@@ -372,7 +379,7 @@ impl<'a> Store<'a> {
     // Walk old edges before discarding any of them. A dirty memo can still
     // save arithmetic after verification, but its old proof is no longer live.
     pub fn invalidate(&self, changed: &[String]) -> rusqlite::Result<usize> {
-        if changed.is_empty() {
+        if changed.is_empty() || self.new_scope {
             return Ok(0);
         }
         let mut invalidated = 0;
@@ -410,6 +417,30 @@ impl<'a> Store<'a> {
             .prepare("SELECT module,digest FROM files WHERE scope=?1")?;
         let rows = stmt.query_map([self.scope], |r| Ok((r.get(0)?, r.get(1)?)))?;
         rows.collect()
+    }
+
+    /// Verify that a stored `files.analysis` blob exists and passes its BLAKE3
+    /// checksum without paying JSON deserialization cost when L1 already holds
+    /// the parsed `Analysis`.
+    pub fn verify_analysis_checksum(&self, module: &str, digest: &str) -> Result<bool, String> {
+        let row = self
+            .tx
+            .prepare_cached(
+                "SELECT analysis,checksum FROM files WHERE scope=?1 AND module=?2 AND digest=?3",
+            )
+            .map_err(error)?
+            .query_row(params![self.scope, module, digest], |r| {
+                Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?))
+            })
+            .optional()
+            .map_err(error)?;
+        let Some((bytes, checksum)) = row else {
+            return Ok(false);
+        };
+        if file_checksum(digest, &bytes) != checksum {
+            return Err("corrupt cached analysis".into());
+        }
+        Ok(true)
     }
 
     pub fn analysis(&self, module: &str, digest: &str) -> Result<Option<Analysis>, String> {

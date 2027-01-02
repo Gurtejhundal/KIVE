@@ -48,6 +48,7 @@ pub(super) fn index<'a>(
                 }
             }
             if let (Some(source), Some(digest)) = (bytes, digest) {
+                let known_absent = cache.is_some() && previous.is_none();
                 let analysis: Arc<crate::reader::Analysis> = crate::analyze(
                     &mut parser,
                     cache,
@@ -58,6 +59,7 @@ pub(super) fn index<'a>(
                     &module,
                     &digest,
                     &source,
+                    known_absent,
                 )?;
                 snapshot.files.insert(module.clone(), source);
                 analyses.insert(module.clone(), (digest, analysis));
