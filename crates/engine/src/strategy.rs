@@ -534,7 +534,13 @@ mod tests {
             .unwrap()
             .push_back(("unversioned:fact:m.X".into(), h));
         let (resp, exec_stats, meta) = session.execute_plan(req, plan);
-        assert!(matches!(resp, Response::Verified { value: 7, .. }));
+        assert!(matches!(
+            resp,
+            Response::Verified {
+                value: crate::FactValue::Int(7),
+                ..
+            }
+        ));
         assert_eq!(meta.mode, "fresh");
         assert_eq!(exec_stats.execution.unwrap().selected, Strategy::Fresh);
     }
@@ -561,7 +567,13 @@ mod tests {
         .unwrap();
         for _ in 0..3 {
             let (r, _, _) = session.query(Request::InspectFact { symbol: "m.X" });
-            assert!(matches!(r, Response::Verified { value: 11, .. }));
+            assert!(matches!(
+                r,
+                Response::Verified {
+                    value: crate::FactValue::Int(11),
+                    ..
+                }
+            ));
         }
         assert!(!db.exists(), "cheap repeated query must not create SQLite");
         assert!(session.memory_stats().hits >= 2);
@@ -602,11 +614,23 @@ mod tests {
         let mut plan = session.plan(&Request::InspectFact { symbol: "m.X" });
         plan.decision.selected = Strategy::Persistent;
         let (r, _, _) = session.execute_plan(Request::InspectFact { symbol: "m.X" }, plan);
-        assert!(matches!(r, Response::Verified { value: 11, .. }));
+        assert!(matches!(
+            r,
+            Response::Verified {
+                value: crate::FactValue::Int(11),
+                ..
+            }
+        ));
         assert!(db.exists());
         let restarted = Session::new(root, Some(db), opts, false, Some(Strategy::Tiered)).unwrap();
         let (r2, stats2, _) = restarted.query(Request::InspectFact { symbol: "m.X" });
-        assert!(matches!(r2, Response::Verified { value: 11, .. }));
+        assert!(matches!(
+            r2,
+            Response::Verified {
+                value: crate::FactValue::Int(11),
+                ..
+            }
+        ));
         assert_eq!(
             stats2.parses, 0,
             "restarted tiered session must reuse L2 analysis"
@@ -653,7 +677,10 @@ mod tests {
         .unwrap();
         assert!(matches!(
             pers.query(Request::InspectFact { symbol: "m.X" }).0,
-            Response::Verified { value: 5, .. }
+            Response::Verified {
+                value: crate::FactValue::Int(5),
+                ..
+            }
         ));
         // Replace cache.sqlite with an incompatible SQLite file at a new inode/FileId.
         // On Windows, SQLite holds the open handle without FILE_SHARE_DELETE, so
@@ -723,11 +750,20 @@ mod tests {
         let req = || Request::InspectFact { symbol: "m.X" };
         assert!(matches!(
             session.query(req()).0,
-            Response::Verified { value: 7, .. }
+            Response::Verified {
+                value: crate::FactValue::Int(7),
+                ..
+            }
         ));
         // Second in-process query hits L1 after validating SQLite checksum.
         let (r2, s2, _) = session.query(req());
-        assert!(matches!(r2, Response::Verified { value: 7, .. }));
+        assert!(matches!(
+            r2,
+            Response::Verified {
+                value: crate::FactValue::Int(7),
+                ..
+            }
+        ));
         assert_eq!(s2.parses, 0);
         assert!(session.memory_stats().hits >= 1);
 
@@ -761,13 +797,22 @@ mod tests {
         let req = || Request::InspectFact { symbol: "m.X" };
         assert!(matches!(
             s.query(req()).0,
-            Response::Verified { value: 5, .. }
+            Response::Verified {
+                value: crate::FactValue::Int(5),
+                ..
+            }
         ));
         s.release_connection();
         s.release_connection();
         std::fs::rename(&db, tmp.path().join("saved.sqlite")).unwrap();
         let (r, stats, _) = s.query(req());
-        assert!(matches!(r, Response::Verified { value: 5, .. }));
+        assert!(matches!(
+            r,
+            Response::Verified {
+                value: crate::FactValue::Int(5),
+                ..
+            }
+        ));
         assert!(db.is_file(), "reopened session must recreate cache.sqlite");
         assert_eq!(
             stats.reused_facts, 0,
@@ -786,7 +831,13 @@ mod tests {
         )
         .unwrap();
         let (r2, stats2, _) = restarted.query(req());
-        assert!(matches!(r2, Response::Verified { value: 5, .. }));
+        assert!(matches!(
+            r2,
+            Response::Verified {
+                value: crate::FactValue::Int(5),
+                ..
+            }
+        ));
         assert_eq!(stats2.parses, 0);
         assert_eq!(stats2.reused_facts, 1);
     }
@@ -845,7 +896,10 @@ mod tests {
                     symbol: "session.TTL_SECONDS"
                 })
                 .0,
-            Response::Verified { value: 1800, .. }
+            Response::Verified {
+                value: crate::FactValue::Int(1800),
+                ..
+            }
         ));
         assert!(matches!(
             session
@@ -853,7 +907,10 @@ mod tests {
                     symbol: "session.TTL_SECONDS"
                 })
                 .0,
-            Response::Verified { value: 1800, .. }
+            Response::Verified {
+                value: crate::FactValue::Int(1800),
+                ..
+            }
         ));
         assert!(!db.exists());
         assert!(session.memory_stats().hits >= 2);
@@ -866,7 +923,7 @@ mod tests {
             Response::Verified {
                 value, evidence, ..
             } => {
-                assert_eq!(value, 1800);
+                assert_eq!(value, crate::FactValue::Int(1800));
                 assert_eq!(evidence[0].location.line, 2);
             }
             _ => panic!("expected verified response"),

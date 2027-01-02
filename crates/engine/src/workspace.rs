@@ -1,3 +1,4 @@
+use crate::sensitive;
 use crate::{Metrics, Stats};
 use ignore::gitignore::GitignoreBuilder;
 use std::collections::{BTreeMap, BTreeSet};
@@ -7,6 +8,7 @@ use std::path::Path;
 
 const MAX_ENTRIES: usize = 4096;
 const MAX_MODULES: usize = 128;
+const MAX_DIR_DEPTH: usize = 12;
 const MAX_FILE: u64 = 256 * 1024;
 const MAX_TOTAL: usize = 4 * 1024 * 1024;
 
@@ -23,8 +25,24 @@ pub(super) fn has_conflict(conflicts: &BTreeSet<String>, name: &str) -> bool {
 
 #[derive(Default, PartialEq)]
 pub struct Snapshot {
-    pub files: BTreeMap<String, String>,
+    /// Canonical module key -> (relative_path, source text).
+    pub files: BTreeMap<String, (String, String)>,
+    /// Explicitly restricted paths (never silently dropped; never hold secret values).
+    pub restricted: BTreeMap<String, &'static str>,
+    /// Directory / link paths that could shadow or make a module ambiguous.
     pub conflicts: BTreeSet<String>,
+}
+
+pub enum SelectedFile {
+    Source {
+        rel_path: String,
+        text: String,
+    },
+    Restricted {
+        rel_path: String,
+        reason: &'static str,
+    },
+    Missing,
 }
 
 #[cfg(windows)]
@@ -125,18 +143,20 @@ fn ignore_rules(root: &Path, io: &mut Metrics) -> Result<ignore::gitignore::Giti
     builder.build().map_err(|_| "invalid ignore rules".into())
 }
 
-fn sensitive(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    [
-        "secret",
-        "credential",
-        "password",
-        "api_key",
-        "private_key",
-        "access_token",
-    ]
-    .iter()
-    .any(|part| lower.contains(part))
+fn skip_dir(name: &str) -> bool {
+    matches!(
+        name,
+        ".git"
+            | "__pycache__"
+            | ".venv"
+            | "venv"
+            | "node_modules"
+            | "target"
+            | ".mypy_cache"
+            | ".pytest_cache"
+            | ".tox"
+            | ".eggs"
+    )
 }
 
 pub fn identifier(name: &str) -> bool {
@@ -144,15 +164,42 @@ pub fn identifier(name: &str) -> bool {
         && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
 }
 
+/// Convert a relative POSIX path into a canonical Python module key when valid.
+/// Supports flat files (`foo.py` -> `foo`), package files (`pkg/mod.py` -> `pkg.mod`),
+/// package roots (`pkg/__init__.py` -> `pkg`), and `src/` layouts
+/// (`src/pkg/mod.py` -> `pkg.mod`, `src/pkg/__init__.py` -> `pkg`).
+pub fn module_key_from_rel(rel_path: &str) -> Option<(String, bool)> {
+    let stripped = rel_path.strip_suffix(".py")?;
+    let mut parts: Vec<&str> = stripped.split('/').collect();
+    if parts.is_empty() {
+        return None;
+    }
+    if parts.len() >= 2 && parts[0] == "src" {
+        parts.remove(0);
+    }
+    let is_package = parts.last() == Some(&"__init__") && parts.len() >= 2;
+    if is_package {
+        parts.pop();
+    }
+    if !parts.iter().all(|p| identifier(p)) {
+        return None;
+    }
+    Some((parts.join("."), is_package))
+}
+
 // Enumerate exact names even on case-insensitive filesystems. A direct path
 // probe alone could accept the wrong spelling or a Windows short-name alias.
 pub struct Inventory<'a> {
     root: &'a Path,
-    entries: Vec<String>,
+    /// Directories (exact relative POSIX paths) observed during traversal.
+    pub dirs: BTreeSet<String>,
+    /// Canonical module key -> matching relative POSIX `.py` paths.
+    module_paths: BTreeMap<String, Vec<String>>,
+    /// Explicitly restricted paths detected during enumeration/reads.
+    pub restricted: BTreeMap<String, &'static str>,
     // Lazily index only possible shadows, once per Windows observation.
-    // Retain exact spellings, including distinct case variants.
     #[cfg(windows)]
-    shadows: Option<BTreeMap<String, Vec<usize>>>,
+    shadows: Option<BTreeMap<String, Vec<String>>>,
     ignore: ignore::gitignore::Gitignore,
     total: usize,
     modules: usize,
@@ -162,29 +209,73 @@ pub struct Inventory<'a> {
 impl<'a> Inventory<'a> {
     pub fn open(root: &'a Path, large: bool, io: &mut Metrics) -> Result<Self, String> {
         let ignore = ignore_rules(root, io)?;
-        let mut entries = Vec::new();
-        io.scans += 1;
         let cap = if large { 20000 } else { MAX_ENTRIES };
-        for (index, entry) in fs::read_dir(root)
-            .map_err(|_| "cannot read workspace")?
-            .enumerate()
-        {
-            io.entries += 1;
-            if index >= cap {
-                return Err("directory traversal limit exceeded".into());
-            }
-            let entry = entry.map_err(|_| "cannot inspect workspace entry")?;
-            if let Ok(name) = entry.file_name().into_string() {
-                entries.push(name);
+        let mut dirs = BTreeSet::new();
+        let mut module_paths: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut restricted = BTreeMap::new();
+        let mut stack = vec![(root.to_path_buf(), String::new(), 0usize)];
+        let mut count = 0usize;
+
+        while let Some((dir_path, rel_prefix, depth)) = stack.pop() {
+            io.scans += 1;
+            for entry in fs::read_dir(&dir_path).map_err(|_| "cannot read workspace")? {
+                io.entries += 1;
+                count += 1;
+                if count > cap {
+                    return Err("directory traversal limit exceeded".into());
+                }
+                let entry = entry.map_err(|_| "cannot inspect workspace entry")?;
+                let Ok(name) = entry.file_name().into_string() else {
+                    continue;
+                };
+                if skip_dir(&name) {
+                    continue;
+                }
+                let rel = if rel_prefix.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{rel_prefix}/{name}")
+                };
+                io.metadata += 1;
+                let meta = fs::symlink_metadata(entry.path())
+                    .map_err(|_| "cannot inspect workspace entry")?;
+                if is_link(&meta) {
+                    // Record links in dirs/conflicts without following them.
+                    dirs.insert(rel.clone());
+                    continue;
+                }
+                if meta.is_dir() {
+                    if ignore.matched_path_or_any_parents(&rel, true).is_ignore() {
+                        continue;
+                    }
+                    dirs.insert(rel.clone());
+                    if depth < MAX_DIR_DEPTH {
+                        stack.push((entry.path(), rel, depth + 1));
+                    }
+                    continue;
+                }
+                if meta.is_file() {
+                    if ignore.matched_path_or_any_parents(&rel, false).is_ignore() {
+                        continue;
+                    }
+                    if let Some(reason) = sensitive::path_policy(&rel) {
+                        restricted.insert(rel.clone(), reason);
+                        continue;
+                    }
+                    if let Some((mod_key, _)) = module_key_from_rel(&rel) {
+                        module_paths.entry(mod_key).or_default().push(rel);
+                    }
+                }
             }
         }
-        // Most local Windows directories already arrive ordered. One sort
-        // also keeps full observation deterministic without per-node allocation.
-        entries.sort_unstable();
-        entries.dedup();
+        for paths in module_paths.values_mut() {
+            paths.sort_unstable();
+        }
         Ok(Self {
             root,
-            entries,
+            dirs,
+            module_paths,
+            restricted,
             #[cfg(windows)]
             shadows: None,
             ignore,
@@ -194,95 +285,161 @@ impl<'a> Inventory<'a> {
         })
     }
 
-    fn metadata(&self, name: &str, io: &mut Metrics) -> Result<Metadata, String> {
+    fn metadata(&self, rel: &str, io: &mut Metrics) -> Result<Metadata, String> {
         io.metadata += 1;
-        fs::symlink_metadata(self.root.join(name)).map_err(|_| "workspace changed".into())
+        fs::symlink_metadata(self.root.join(rel)).map_err(|_| "workspace changed".into())
     }
 
-    // Both policies apply identical eligibility, exclusion and read limits.
-    fn source(&mut self, name: &str, stats: &mut Stats) -> Result<Option<String>, String> {
-        let Some(module) = name.strip_suffix(".py") else {
-            return Ok(None);
-        };
-        if !identifier(module) || sensitive(module) || self.ignore.matched(name, false).is_ignore()
-        {
-            return Ok(None);
+    pub fn is_shadowed_by_dir(&mut self, module: &str, rel_path: &str) -> Result<bool, String> {
+        // Flat module `foo.py` shadowed by non-package dir `foo/`.
+        // Package file `pkg/__init__.py` is expected to live inside dir `pkg/`.
+        if rel_path.ends_with("/__init__.py") {
+            return Ok(false);
         }
-        let text = read_file(&self.root.join(name), &mut stats.io, true)?;
+        let stem = rel_path.strip_suffix(".py").unwrap_or(rel_path);
+        #[cfg(windows)]
+        {
+            let shadows = self.shadows.get_or_insert_with(|| {
+                let mut map = BTreeMap::<String, Vec<String>>::new();
+                for d in &self.dirs {
+                    map.entry(d.to_ascii_lowercase())
+                        .or_default()
+                        .push(d.clone());
+                }
+                map
+            });
+            let check_stem = shadows.get(&stem.to_ascii_lowercase());
+            let check_mod = shadows.get(&module.to_ascii_lowercase());
+            let matches = check_stem
+                .into_iter()
+                .chain(check_mod)
+                .flatten()
+                .cloned()
+                .collect::<BTreeSet<_>>();
+            for d in matches {
+                // Allow a package dir `pkg/` if the file itself is `src/pkg/...` or `pkg/...`
+                if rel_path.starts_with(&format!("{d}/")) {
+                    continue;
+                }
+                // Check if `d` is actually a symlink/reparse or directory conflicting with `stem`.
+                if d.eq_ignore_ascii_case(stem) || d.eq_ignore_ascii_case(module) {
+                    let meta = self.metadata(&d, &mut Metrics::default())?;
+                    if meta.is_dir() || is_link(&meta) {
+                        return Ok(true);
+                    }
+                }
+            }
+            Ok(false)
+        }
+        #[cfg(not(windows))]
+        {
+            if self.dirs.contains(stem) {
+                return Ok(true);
+            }
+            if !rel_path.contains('/') && self.dirs.contains(module) {
+                return Ok(true);
+            }
+            Ok(false)
+        }
+    }
+
+    pub fn read_rel(&mut self, rel: &str, stats: &mut Stats) -> Result<SelectedFile, String> {
+        if let Some(reason) = sensitive::path_policy(rel) {
+            self.restricted.insert(rel.to_owned(), reason);
+            return Ok(SelectedFile::Restricted {
+                rel_path: rel.to_owned(),
+                reason,
+            });
+        }
+        if self
+            .ignore
+            .matched_path_or_any_parents(rel, false)
+            .is_ignore()
+        {
+            return Ok(SelectedFile::Missing);
+        }
+        let meta = self.metadata(rel, &mut stats.io)?;
+        if !meta.is_file() || is_link(&meta) {
+            return Ok(SelectedFile::Missing);
+        }
+        let text = read_file(&self.root.join(rel), &mut stats.io, true)?;
         stats.files_read += 1;
         self.total += text.len();
         if self.total > MAX_TOTAL || self.modules >= self.limit {
             return Err("workspace traversal limit exceeded".into());
         }
-        if sensitive(&text) {
-            return Ok(None);
+        if let Some(reason) = sensitive::content_policy(&text) {
+            self.restricted.insert(rel.to_owned(), reason);
+            return Ok(SelectedFile::Restricted {
+                rel_path: rel.to_owned(),
+                reason,
+            });
         }
         self.modules += 1;
-        Ok(Some(text))
+        Ok(SelectedFile::Source {
+            rel_path: rel.to_owned(),
+            text,
+        })
     }
 
-    pub fn selected(&mut self, module: &str, stats: &mut Stats) -> Result<Option<String>, String> {
-        let name = format!("{module}.py");
-        if !identifier(module) || self.entries.binary_search(&name).is_err() {
-            return Ok(None);
+    pub fn selected(&mut self, module: &str, stats: &mut Stats) -> Result<SelectedFile, String> {
+        if !module.split('.').all(identifier) {
+            return Ok(SelectedFile::Missing);
         }
-        let meta = self.metadata(&name, &mut stats.io)?;
-        if !meta.is_file() || is_link(&meta) {
-            return Ok(None);
-        }
-        let source = self.source(&name, stats)?;
-        if source.is_some() {
-            #[cfg(windows)]
-            let indices = self
-                .shadows
-                .get_or_insert_with(|| {
-                    let mut shadows = BTreeMap::<String, Vec<usize>>::new();
-                    for (i, entry) in self.entries.iter().enumerate() {
-                        if identifier(entry) {
-                            shadows
-                                .entry(entry.to_ascii_lowercase())
-                                .or_default()
-                                .push(i);
-                        }
-                    }
-                    shadows
-                })
-                .get(&module.to_ascii_lowercase())
-                .cloned()
-                .unwrap_or_default();
-            #[cfg(not(windows))]
-            let indices = self
-                .entries
-                .binary_search_by(|s| s.as_str().cmp(module))
-                .ok();
-            for &i in indices.as_slice() {
-                let other = self.metadata(&self.entries[i], &mut stats.io)?;
-                if other.is_dir() || is_link(&other) {
-                    return Err(format!("ambiguous module: {module}"));
+        // Check explicit path restrictions matching this module key first.
+        for rel in self.restricted.keys().cloned().collect::<Vec<_>>() {
+            if let Some((k, _)) = module_key_from_rel(&rel) {
+                if k == module {
+                    return Ok(SelectedFile::Restricted {
+                        rel_path: rel.clone(),
+                        reason: self.restricted[&rel],
+                    });
                 }
             }
         }
-        Ok(source)
+        let Some(paths) = self.module_paths.get(module).cloned() else {
+            return Ok(SelectedFile::Missing);
+        };
+        if paths.len() > 1 {
+            return Err(format!("ambiguous module: {module}"));
+        }
+        let rel = &paths[0];
+        let result = self.read_rel(rel, stats)?;
+        if matches!(result, SelectedFile::Source { .. }) && self.is_shadowed_by_dir(module, rel)? {
+            return Err(format!("ambiguous module: {module}"));
+        }
+        Ok(result)
     }
 }
 
 pub fn observe(root: &Path, large: bool, stats: &mut Stats) -> Result<Snapshot, String> {
     let mut view = Inventory::open(root, large, &mut stats.io)?;
-    let mut snapshot = Snapshot::default();
-    for name in std::mem::take(&mut view.entries) {
-        let meta = view.metadata(&name, &mut stats.io)?;
-        if meta.is_dir() || is_link(&meta) {
-            snapshot.conflicts.insert(name);
-        } else if meta.is_file() {
-            if let Some(source) = view.source(&name, stats)? {
-                snapshot
-                    .files
-                    .insert(name[..name.len() - 3].to_owned(), source);
+    let mut snapshot = Snapshot {
+        files: BTreeMap::new(),
+        restricted: view.restricted.clone(),
+        conflicts: view.dirs.clone(),
+    };
+    let keys: Vec<String> = view.module_paths.keys().cloned().collect();
+    for module in keys {
+        let paths = view.module_paths[&module].clone();
+        if paths.len() > 1 {
+            snapshot.conflicts.insert(module);
+            continue;
+        }
+        let rel = paths[0].clone();
+        match view.read_rel(&rel, stats)? {
+            SelectedFile::Source { rel_path, text } => {
+                snapshot.files.insert(module, (rel_path, text));
             }
+            SelectedFile::Restricted { rel_path, reason } => {
+                snapshot.restricted.insert(rel_path, reason);
+            }
+            SelectedFile::Missing => {}
         }
     }
     Ok(snapshot)
 }
+
 // A branch label partitions cache entries. Current bytes are still authoritative,
 // including uncommitted edits and untracked files.
 pub fn branch(root: &Path, io: &mut Metrics) -> Result<String, String> {

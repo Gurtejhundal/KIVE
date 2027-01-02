@@ -345,9 +345,15 @@ fn matches_core_engine_and_exact_evidence() {
     .unwrap();
     assert_eq!(strip_diagnostics(amb), expected_amb);
 
-    // Unsupported fact query
-    let (unk, is_error, _) =
+    // M5.5 python-flat-v4 verifies typed string constants while rejecting missing/dynamic symbols.
+    let (theme, is_error, _) =
         client.call_tool("inspect_fact", json!({ "symbol": "settings.THEME" }));
+    assert!(!is_error);
+    assert_eq!(theme["status"], "verified");
+    assert_eq!(theme["scope"], "static_string_expression");
+    assert!(theme["value"].is_string());
+    let (unk, is_error, _) =
+        client.call_tool("inspect_fact", json!({ "symbol": "settings.MISSING" }));
     assert!(is_error);
     assert_eq!(unk["status"], "unknown");
     assert!(unk.get("value").is_none());
@@ -727,7 +733,7 @@ fn handles_concurrent_requests_and_malformed_inputs() {
             json!({ "query": "payment", "depth": 0 }),
         ),
         (106, "inspect_provenance", json!({})),
-        (107, "inspect_fact", json!({ "symbol": "settings.THEME" })),
+        (107, "inspect_fact", json!({ "symbol": "settings.MISSING" })),
         (
             108,
             "inspect_fact",

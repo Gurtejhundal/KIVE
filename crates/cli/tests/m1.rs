@@ -163,8 +163,8 @@ fn rejects_invalid_unsupported_and_ambiguous_bindings() {
     let root = fixtures();
     for (input, reason) in [
         ("MINUTES = (", "invalid syntax"),
-        ("MINUTES = True", "unsupported"),
-        ("MINUTES = '30'", "unsupported"),
+        ("MINUTES = True", "booleans do not coerce"),
+        ("MINUTES = '30'", "requires integers"),
         ("MINUTES = 60 / 2", "unsupported"),
         ("MINUTES = call()", "unsupported"),
         ("MINUTES = 30\nOTHER = (MINUTES := 45)", "unsupported"),

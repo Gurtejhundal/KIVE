@@ -37,7 +37,11 @@ fn check(tmp: &Path, value: Option<i64>) -> (Value, Value) {
     assert_eq!(pair.0, fact(tmp, "app.Z", false, false).0);
     assert_eq!(pair.0["value"].as_i64(), value);
     if value.is_none() {
-        assert_eq!(pair.0["status"], "unknown");
+        assert!(
+            matches!(pair.0["status"].as_str(), Some("unknown" | "restricted")),
+            "expected unknown or restricted, got {}",
+            pair.0
+        );
         assert!(pair.0.get("evidence").is_none());
     }
     pair
@@ -106,7 +110,10 @@ fn negative_candidates_and_exclusions_are_rechecked() {
     fs::write(root.join(".ignore"), "base.py\n").unwrap();
     check(tmp, None);
     fs::remove_file(root.join(".ignore")).unwrap();
+    // KI-21: bare '# credential' comment stays discoverable, while actual secret assignment is restricted.
     fs::write(root.join("base.py"), "X = 8\n# credential\n").unwrap();
+    check(tmp, Some(128));
+    fs::write(root.join("base.py"), "X = 8\npassword = 's3cr3tValue!99'\n").unwrap();
     check(tmp, None);
     fs::write(root.join("base.py"), "X = 8\n").unwrap();
     check(tmp, Some(128));

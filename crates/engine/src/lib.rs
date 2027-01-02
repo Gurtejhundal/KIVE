@@ -2,10 +2,13 @@
 mod memory;
 mod reader;
 mod search;
+mod sensitive;
 mod store;
 mod strategy;
+mod value;
 pub use memory::{MemoryCache, MemoryStats};
 pub use strategy::{Execution, Plan, Session, Strategy};
+pub use value::FactValue;
 mod verifier;
 mod workspace;
 
@@ -58,8 +61,12 @@ pub enum Response {
     Verified {
         symbol: String,
         scope: &'static str,
-        value: i64,
+        value: FactValue,
         evidence: Vec<Excerpt>,
+    },
+    Restricted {
+        path: String,
+        reason: String,
     },
     Unknown {
         reason: String,
@@ -308,9 +315,6 @@ fn inspect_provenance_inner(
         if sym.len() > 256 || !sym.contains('.') || !sym.split('.').all(workspace::identifier) {
             return Err("invalid query".into());
         }
-        if sym.split('.').count() != 2 {
-            return Err("expected module.name".into());
-        }
     }
     let root = root.canonicalize().map_err(|_| "cannot open workspace")?;
     let mut stats = Stats::default();
@@ -318,7 +322,7 @@ fn inspect_provenance_inner(
     let live_digests: BTreeMap<String, String> = snapshot
         .files
         .iter()
-        .map(|(name, source)| {
+        .map(|(name, (_rel, source))| {
             (
                 name.clone(),
                 blake3::hash(source.as_bytes()).to_hex().to_string(),
@@ -493,12 +497,14 @@ fn run(
         let changes = cache.as_ref().map_or(0, |s| s.tx.total_changes());
         let mut touched = BTreeSet::new();
         let mut snapshot = workspace::Snapshot::default();
+        let mut restricted = BTreeMap::new();
         let catalog = if stats.io.scoped {
             let view = workspace::Inventory::open(&root, large, &mut stats.io)?;
             scoped::index(
                 target,
                 view,
                 &mut snapshot,
+                &mut restricted,
                 &mut touched,
                 cache.as_ref(),
                 &mut ro,
@@ -508,14 +514,22 @@ fn run(
             )?
         } else {
             snapshot = workspace::observe(&root, large, stats)?;
+            restricted.clone_from(&snapshot.restricted);
             index(&snapshot, cache.as_ref(), &mut ro, memory, &root, stats)?
         };
         let mut facts = BTreeMap::new();
         let result = match request {
-            Request::FindSource { query, depth } => search::find(&catalog, query, depth),
-            Request::InspectFact { symbol } => {
-                verifier::inspect(&catalog, symbol, cache.as_ref(), &mut facts, stats)
+            Request::FindSource { query, depth } => {
+                search::find(&catalog, &restricted, query, depth)
             }
+            Request::InspectFact { symbol } => verifier::inspect(
+                &catalog,
+                &restricted,
+                symbol,
+                cache.as_ref(),
+                &mut facts,
+                stats,
+            ),
         };
         if let Some(store) = &cache {
             if result.is_ok() {
@@ -584,6 +598,7 @@ fn analyze(
     root: &Path,
     stats: &mut Stats,
     name: &str,
+    is_package: bool,
     digest: &str,
     source: &str,
     known_absent: bool,
@@ -626,7 +641,9 @@ fn analyze(
     } else {
         stats.parses += 1;
         let start = stats.io.learn.then(std::time::Instant::now);
-        let parsed = Arc::new(reader::Analysis::parse(parser, name, source)?);
+        let parsed = Arc::new(reader::Analysis::parse_in_package(
+            parser, name, is_package, source,
+        )?);
         if let Some(t) = start {
             stats.io.parse_ns += t.elapsed().as_nanos() as u64;
         }
@@ -655,7 +672,7 @@ fn index<'a>(
     let digests: BTreeMap<_, _> = snapshot
         .files
         .iter()
-        .map(|(name, source)| (name.clone(), stats.io.fingerprint(source)))
+        .map(|(name, (_rel, source))| (name.clone(), stats.io.fingerprint(source)))
         .collect();
     stats.io.sql_selects += usize::from(cache.is_some());
     let old = cache
@@ -676,8 +693,15 @@ fn index<'a>(
     }
     let mut catalog = reader::Catalog::new();
     let mut parser = parser()?;
-    for (name, source) in &snapshot.files {
-        if workspace::has_conflict(&snapshot.conflicts, name) {
+    for (name, (rel_path, source)) in &snapshot.files {
+        let stem = rel_path.strip_suffix(".py").unwrap_or(rel_path);
+        let is_pkg = workspace::module_key_from_rel(rel_path).is_some_and(|(_, pkg)| pkg);
+        if (!is_pkg && workspace::has_conflict(&snapshot.conflicts, stem))
+            || (!is_pkg
+                && !rel_path.contains('/')
+                && workspace::has_conflict(&snapshot.conflicts, name))
+            || (!is_pkg && snapshot.conflicts.contains(name))
+        {
             return Err(format!("ambiguous module: {name}"));
         }
         let digest = digests[name].clone();
@@ -690,6 +714,7 @@ fn index<'a>(
             root,
             stats,
             name,
+            is_pkg,
             &digest,
             source,
             known_absent,
@@ -697,6 +722,7 @@ fn index<'a>(
         catalog.insert(
             name.as_str(),
             reader::Symbols {
+                rel_path: rel_path.as_str(),
                 source,
                 digest,
                 analysis,

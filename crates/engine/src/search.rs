@@ -1,6 +1,6 @@
 use crate::reader::{Catalog, Kind};
 use crate::Response;
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 fn rank(module: &str, name: &str, query: &str) -> Option<u8> {
     if query == format!("{module}.{name}") {
@@ -18,7 +18,12 @@ fn rank(module: &str, name: &str, query: &str) -> Option<u8> {
     }
 }
 
-pub fn find(catalog: &Catalog, query: &str, depth: u8) -> Result<Response, String> {
+pub fn find(
+    catalog: &Catalog,
+    restricted: &BTreeMap<String, &'static str>,
+    query: &str,
+    depth: u8,
+) -> Result<Response, String> {
     if depth > 8 {
         return Err("source depth limit exceeded".into());
     }
@@ -37,7 +42,30 @@ pub fn find(catalog: &Catalog, query: &str, depth: u8) -> Result<Response, Strin
         }
     }
     matches.sort_unstable();
-    let &(best, module, name, _) = matches.first().ok_or("no matching symbol")?;
+    let Some(&(best, module, name, _)) = matches.first() else {
+        // Never silently omit restricted files: surface paths and reason codes
+        // only (never secret contents or hidden symbol names).
+        if let Some((mod_part, _)) = query.rsplit_once('.') {
+            for (rel, &reason) in restricted {
+                if let Some((k, _)) = crate::workspace::module_key_from_rel(rel) {
+                    if k == mod_part {
+                        return Ok(Response::Restricted {
+                            path: rel.clone(),
+                            reason: reason.to_owned(),
+                        });
+                    }
+                }
+            }
+        }
+        if !restricted.is_empty() {
+            let paths: Vec<String> = restricted.keys().take(5).cloned().collect();
+            return Err(format!(
+                "no matching symbol (restricted files omitted: {})",
+                paths.join(", ")
+            ));
+        }
+        return Err("no matching symbol".into());
+    };
     if matches.get(1).is_some_and(|m| m.0 == best) {
         let candidates = matches
             .iter()
@@ -50,6 +78,9 @@ pub fn find(catalog: &Catalog, query: &str, depth: u8) -> Result<Response, Strin
     let mut seen = BTreeSet::new();
     let mut excerpts = Vec::new();
     let mut omitted = BTreeSet::new();
+    for (rel, reason) in restricted {
+        omitted.insert(format!("{rel}: restricted ({reason})"));
+    }
     let mut remaining: usize = 50_000;
     while let Some((module, name, level)) = queue.pop_front() {
         let key = format!("{module}.{name}");

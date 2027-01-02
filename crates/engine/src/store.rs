@@ -1,4 +1,5 @@
 use crate::reader::Analysis;
+use crate::value::FactValue;
 use crate::workspace::is_link;
 use rusqlite::{
     params, Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior,
@@ -9,7 +10,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub const VERSION: &str = "python-flat-v3/ts-0.27.3/python-0.25.0/i64-v1";
+pub const VERSION: &str = "python-flat-v4/ts-0.27.3/python-0.25.0/values-v1";
 const APPLICATION_ID: i64 = 0x4b453032;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,7 +28,7 @@ pub struct CachedConn {
 
 pub struct Memo {
     pub signature: String,
-    pub value: i64,
+    pub value: FactValue,
 }
 pub struct Fact {
     pub module: String,
@@ -496,19 +497,19 @@ impl<'a> Store<'a> {
             .map_err(error)?
             .query_row(params![self.scope, key], |row| {
                 Ok((
-                    Memo {
-                        signature: row.get(0)?,
-                        value: row.get(1)?,
-                    },
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
                     row.get::<_, String>(2)?,
                     row.get::<_, bool>(3)?,
                 ))
             })
             .optional()
             .map_err(error)?;
-        let Some((memo, checksum, dirty)) = row else {
+        let Some((signature, value_json, checksum, dirty)) = row else {
             return Ok(None);
         };
+        let value = FactValue::from_storage_json(&value_json)?;
+        let memo = Memo { signature, value };
         if memo.checksum() != checksum {
             return Err("corrupt cached fact".into());
         }
@@ -523,11 +524,12 @@ impl<'a> Store<'a> {
                 continue;
             }
             let memo = &fact.memo;
+            let value_json = memo.value.to_storage_json();
             let updated = self.tx.prepare_cached("INSERT INTO facts(scope,module,symbol,signature,value,checksum,dirty) VALUES(?1,?2,?3,?4,?5,?6,0)
                  ON CONFLICT(scope,symbol) DO UPDATE SET signature=excluded.signature,value=excluded.value,
                  checksum=excluded.checksum,dirty=0
                  WHERE facts.dirty=1 OR facts.signature<>excluded.signature")?.execute(
-                params![self.scope,fact.module,key,memo.signature,memo.value,memo.checksum()])?;
+                params![self.scope,fact.module,key,memo.signature,value_json,memo.checksum()])?;
             if updated == 0 {
                 continue;
             }
@@ -556,7 +558,7 @@ fn file_checksum(digest: &str, bytes: &[u8]) -> String {
 }
 impl Memo {
     fn checksum(&self) -> String {
-        file_checksum(&self.signature, &self.value.to_le_bytes())
+        file_checksum(&self.signature, self.value.to_storage_json().as_bytes())
     }
 }
 
@@ -747,7 +749,7 @@ fn read_provenance_inner(
         })?;
 
     let symbol_provenance = if let Some(sym) = symbol {
-        let fact_row: Option<(String, i64, String, i64)> = tx
+        let fact_row: Option<(String, String, String, i64)> = tx
             .query_row(
                 "SELECT signature, value, checksum, dirty FROM facts WHERE scope=?1 AND symbol=?2",
                 params![scope, sym],
@@ -756,22 +758,27 @@ fn read_provenance_inner(
             .optional()?;
         let (candidate_state, signature) = match fact_row {
             None => ("absent", None),
-            Some((sig, val, checksum, dirty)) => {
-                let memo = Memo {
-                    signature: sig,
-                    value: val,
-                };
-                if memo.checksum() != checksum {
-                    ("corrupt", None)
-                } else if dirty != 0 {
-                    ("dirty_candidate", Some(memo.signature))
-                } else {
-                    ("clean_candidate", Some(memo.signature))
+            Some((sig, val_json, checksum, dirty)) => {
+                match FactValue::from_storage_json(&val_json) {
+                    Ok(val) => {
+                        let memo = Memo {
+                            signature: sig,
+                            value: val,
+                        };
+                        if memo.checksum() != checksum {
+                            ("corrupt", None)
+                        } else if dirty != 0 {
+                            ("dirty_candidate", Some(memo.signature))
+                        } else {
+                            ("clean_candidate", Some(memo.signature))
+                        }
+                    }
+                    Err(_) => ("corrupt", None),
                 }
             }
         };
 
-        let module_name = sym.split_once('.').map(|(m, _)| m).unwrap_or(sym);
+        let module_name = sym.rsplit_once('.').map(|(m, _)| m).unwrap_or(sym);
         let module_digest_status = match (
             stored_digests.get(module_name),
             live_digests.get(module_name),

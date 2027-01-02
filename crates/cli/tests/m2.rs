@@ -289,14 +289,14 @@ fn rollback_on_interrupted_publish_and_corrupt_cache() {
         err["reason"].as_str().unwrap().contains("interrupted"),
         "{err}"
     );
-    let value: i64 = conn
+    let value: String = conn
         .query_row(
             "SELECT value FROM facts WHERE symbol='session.TTL_SECONDS'",
             [],
             |r| r.get(0),
         )
         .unwrap();
-    assert_eq!(value, 1800);
+    assert_eq!(value, r#"{"k":"i","v":1800}"#);
     conn.execute_batch("DROP TRIGGER interrupt").unwrap();
     f.compare(Some(2700));
     conn.execute(

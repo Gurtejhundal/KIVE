@@ -1,6 +1,6 @@
 //! Discover inputs from current analyses, never from the previous edge set.
 use crate::reader::{Catalog, Kind, Symbols};
-use crate::workspace::{Inventory, Snapshot};
+use crate::workspace::{module_key_from_rel, Inventory, SelectedFile, Snapshot};
 use crate::{store, verifier::MAX_VISITS, Stats, Store};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -11,6 +11,7 @@ pub(super) fn index<'a>(
     target: &str,
     mut view: Inventory,
     snapshot: &'a mut Snapshot,
+    restricted_out: &mut BTreeMap<String, &'static str>,
     touched: &mut BTreeSet<String>,
     cache: Option<&Store>,
     ro: &mut crate::LazyRo,
@@ -18,7 +19,9 @@ pub(super) fn index<'a>(
     root: &Path,
     stats: &mut Stats,
 ) -> Result<Catalog<'a>, String> {
-    let (module, name) = target.split_once('.').ok_or("expected module.name")?;
+    let (module, name) = target.rsplit_once('.').ok_or("expected module.name")?;
+    snapshot.restricted.extend(view.restricted.clone());
+    restricted_out.extend(view.restricted.clone());
     let mut pending = vec![(module.to_owned(), name.to_owned())];
     let mut queued = BTreeSet::from([(module.to_owned(), name.to_owned())]);
     let mut analyses = BTreeMap::new();
@@ -31,8 +34,17 @@ pub(super) fn index<'a>(
             .ok_or("dependency traversal limit exceeded")?;
         stats.io.discovery_visits += 1;
         if touched.insert(module.clone()) {
-            let bytes = view.selected(&module, stats)?;
-            let digest = bytes.as_deref().map(|s| stats.io.fingerprint(s));
+            let selected = view.selected(&module, stats)?;
+            let bytes = match &selected {
+                SelectedFile::Source { text, .. } => Some(text.as_str()),
+                SelectedFile::Restricted { rel_path, reason } => {
+                    snapshot.restricted.insert(rel_path.clone(), reason);
+                    restricted_out.insert(rel_path.clone(), reason);
+                    None
+                }
+                SelectedFile::Missing => None,
+            };
+            let digest = bytes.map(|s| stats.io.fingerprint(s));
             let previous = if let Some(store) = cache {
                 stats.io.sql_selects += 1;
                 store.digest(&module).map_err(store::error)?
@@ -47,7 +59,8 @@ pub(super) fn index<'a>(
                         .map_err(store::error)?;
                 }
             }
-            if let (Some(source), Some(digest)) = (bytes, digest) {
+            if let (SelectedFile::Source { rel_path, text }, Some(digest)) = (selected, digest) {
+                let is_pkg = module_key_from_rel(&rel_path).is_some_and(|(_, pkg)| pkg);
                 let known_absent = cache.is_some() && previous.is_none();
                 let analysis: Arc<crate::reader::Analysis> = crate::analyze(
                     &mut parser,
@@ -57,11 +70,12 @@ pub(super) fn index<'a>(
                     root,
                     stats,
                     &module,
+                    is_pkg,
                     &digest,
-                    &source,
+                    &text,
                     known_absent,
                 )?;
-                snapshot.files.insert(module.clone(), source);
+                snapshot.files.insert(module.clone(), (rel_path, text));
                 analyses.insert(module.clone(), (digest, analysis));
             }
         }
@@ -74,10 +88,6 @@ pub(super) fn index<'a>(
         let Some([binding]) = analysis.bindings.get(&name).map(Vec::as_slice) else {
             continue;
         };
-        // Only plan access here. Ordering, uniqueness, cycles and arithmetic
-        // are decided by the same verifier as a complete workspace query.
-        // Deduplicate queued (module, name) pairs so repeated references do
-        // not exhaust discovery visits before the shared verifier runs.
         match &binding.kind {
             Kind::Import(other, target) => {
                 let key = (other.clone(), target.clone());
@@ -104,11 +114,12 @@ pub(super) fn index<'a>(
     }
     stats.changed_modules.sort();
     let mut catalog = Catalog::new();
-    for (name, source) in &snapshot.files {
+    for (name, (rel_path, source)) in &snapshot.files {
         let (digest, analysis) = analyses.remove(name).ok_or("missing analysis")?;
         catalog.insert(
             name.as_str(),
             Symbols {
+                rel_path: rel_path.as_str(),
                 source,
                 digest,
                 analysis,
@@ -127,8 +138,11 @@ pub(super) fn validate(
 ) -> Result<bool, String> {
     let mut view = Inventory::open(root, large, &mut stats.io)?;
     for module in touched {
-        // Includes missing or excluded dependencies, even for Unknown.
-        if view.selected(module, stats)?.as_ref() != snapshot.files.get(module) {
+        let live = match view.selected(module, stats)? {
+            SelectedFile::Source { rel_path, text } => Some((rel_path, text)),
+            SelectedFile::Restricted { .. } | SelectedFile::Missing => None,
+        };
+        if live.as_ref() != snapshot.files.get(module) {
             return Ok(false);
         }
     }

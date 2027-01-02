@@ -72,6 +72,7 @@ fn approx_analysis_bytes(analysis: &Analysis) -> usize {
                 crate::reader::Kind::Assignment(Ok(expr)) => expr.approx_bytes(),
                 crate::reader::Kind::Assignment(Err(msg)) => msg.len(),
                 crate::reader::Kind::Import(m, t) => m.len() + t.len(),
+                crate::reader::Kind::UnresolvedImport(msg) => msg.len(),
                 crate::reader::Kind::Definition => 0,
             };
             bytes = bytes.saturating_add(

@@ -37,7 +37,7 @@ pub enum EvidenceMode {
 struct RefEntry {
     workspace: PathBuf,
     symbol: String,
-    value: i64,
+    value: kive_core::FactValue,
     digests: Vec<(String, String)>,
 }
 
@@ -79,7 +79,7 @@ impl EvidenceRefs {
         &mut self,
         workspace: PathBuf,
         symbol: String,
-        value: i64,
+        value: kive_core::FactValue,
         digests: Vec<(String, String)>,
         compact_handle: bool,
     ) -> Result<String, McpError> {
@@ -473,7 +473,7 @@ impl KiveMcpServer {
                             .insert(
                                 self.options.root.clone(),
                                 symbol,
-                                value,
+                                value.clone(),
                                 digests,
                                 compact_handle,
                             )?;
@@ -485,6 +485,11 @@ impl KiveMcpServer {
                         };
                         Ok(finish_text_only(payload, true, budget))
                     }
+                    Response::Restricted { path, reason } => Ok(finish_text_only(
+                        json!({"status": "restricted", "path": path, "reason": reason}),
+                        false,
+                        budget,
+                    )),
                     Response::Unknown { reason } => Ok(finish_text_only(
                         json!({"status": "unknown", "reason": reason}),
                         false,
@@ -986,6 +991,20 @@ fn diagnostics_schema(include_stats: bool) -> Value {
     })
 }
 
+fn restricted_branch_schema(include_stats: bool) -> Value {
+    json!({
+        "type": "object",
+        "required": ["status", "path", "reason"],
+        "properties": {
+            "status": { "const": "restricted" },
+            "path": { "type": "string" },
+            "reason": { "type": "string" },
+            "diagnostics": diagnostics_schema(include_stats)
+        },
+        "additionalProperties": false
+    })
+}
+
 fn unknown_branch_schema(include_stats: bool) -> Value {
     json!({
         "type": "object",
@@ -1026,6 +1045,7 @@ fn build_find_source_tool(compact: bool, metrics: bool) -> Tool {
                 },
                 "additionalProperties": false
             },
+            restricted_branch_schema(include_stats),
             unknown_branch_schema(include_stats)
         ]
     });
@@ -1057,12 +1077,28 @@ fn build_inspect_fact_tool(compact: bool, metrics: bool) -> Tool {
                     "status": { "const": "verified" },
                     "symbol": { "type": "string" },
                     "scope": { "type": "string" },
-                    "value": { "type": "integer" },
+                    "value": {
+                        "anyOf": [
+                            { "type": "integer" },
+                            { "type": "boolean" },
+                            { "type": "string" },
+                            {
+                                "type": "object",
+                                "required": ["type", "items"],
+                                "properties": {
+                                    "type": { "const": "tuple" },
+                                    "items": { "type": "array" }
+                                },
+                                "additionalProperties": false
+                            }
+                        ]
+                    },
                     "evidence": { "type": "array", "items": excerpt_schema() },
                     "diagnostics": diagnostics_schema(include_stats)
                 },
                 "additionalProperties": false
             },
+            restricted_branch_schema(include_stats),
             unknown_branch_schema(include_stats)
         ]
     });
@@ -1167,7 +1203,13 @@ mod tests {
         assert_ne!(session_id(0), session_id(62u128.pow(8)));
         let mut refs = EvidenceRefs::new();
         let insert = |refs: &mut EvidenceRefs| {
-            refs.insert(PathBuf::from("ws"), "a.X".into(), 1, vec![], true)
+            refs.insert(
+                PathBuf::from("ws"),
+                "a.X".into(),
+                kive_core::FactValue::Int(1),
+                vec![],
+                true,
+            )
         };
         refs.next_seq = u64::MAX;
         assert!(insert(&mut refs).is_err());
@@ -1186,7 +1228,7 @@ mod tests {
             .insert(
                 ws_a.clone(),
                 "session.TTL_SECONDS".into(),
-                1800,
+                kive_core::FactValue::Int(1800),
                 vec![],
                 false,
             )
@@ -1195,7 +1237,7 @@ mod tests {
             .insert(
                 ws_a.clone(),
                 "session.TTL_SECONDS".into(),
-                1800,
+                kive_core::FactValue::Int(1800),
                 vec![],
                 true,
             )
@@ -1203,17 +1245,32 @@ mod tests {
         assert_eq!(old_compact.len(), 24); // 22 base62 + '-' + '1'
         let mut second = EvidenceRefs::new();
         let new = second
-            .insert(ws_a.clone(), "settings.MINUTES".into(), 30, vec![], true)
+            .insert(
+                ws_a.clone(),
+                "settings.MINUTES".into(),
+                kive_core::FactValue::Int(30),
+                vec![],
+                true,
+            )
             .unwrap();
         // Cross-session and cross-workspace isolation
         assert!(second.get(&old, &ws_a).is_none());
         assert!(second.get(&old_compact, &ws_a).is_none());
         assert!(second.get(&new, &ws_b).is_none());
-        assert_eq!(second.get(&new, &ws_a).unwrap().value, 30);
+        assert_eq!(
+            second.get(&new, &ws_a).unwrap().value,
+            kive_core::FactValue::Int(30)
+        );
         // FIFO eviction invalidates old handle permanently
         for _ in 0..MAX_EVIDENCE_REFS {
             second
-                .insert(ws_a.clone(), "settings.MINUTES".into(), 30, vec![], true)
+                .insert(
+                    ws_a.clone(),
+                    "settings.MINUTES".into(),
+                    kive_core::FactValue::Int(30),
+                    vec![],
+                    true,
+                )
                 .unwrap();
         }
         assert!(second.get(&new, &ws_a).is_none());
