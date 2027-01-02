@@ -3,12 +3,12 @@
   "root": "docs/benchmarks",
   "hash_basis": "git-blob-lf-normalized",
   "file_count": 162,
-  "total_bytes": 18507508,
+  "total_bytes": 18507879,
   "files": [
     {
       "path": "docs/benchmarks/README.md",
-      "bytes": 16325,
-      "sha256": "e635d1af3f34cccf198a9a4bda7c9ebcd794698267b2d03cc5a4932cf74badf2"
+      "bytes": 16696,
+      "sha256": "54e81fd2f294b562fbc9ad7087b10362b12bdb054d5286a0924d581c39388b7b"
     },
     {
       "path": "docs/benchmarks/charts/m5.1/01_ollama_pilot_overview.png",
