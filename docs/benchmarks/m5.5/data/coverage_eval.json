@@ -1,0 +1,704 @@
+{
+  "milestone": "M5.5",
+  "verifier_version": "python-flat-v4/ts-0.27.3/python-0.25.0/values-v1",
+  "before_m54_summary": {
+    "non_test_py_files": 66,
+    "top_static_eligible": 2,
+    "inspect_fact_verified": 0,
+    "inspect_fact_unknown": 17,
+    "find_source_at_root": "0/8",
+    "find_source_inside_src_pkg": "7/8",
+    "sensitive_false_drops": "11/66"
+  },
+  "after_m55_unmodified": {
+    "non_test_py_files": 66,
+    "ablation_file_counts": {
+      "v4_str_bool_tuple": 2,
+      "v4_def_coexist": 3
+    },
+    "fact_probes_total": 35,
+    "verified_exact": 8,
+    "false_verified": 0,
+    "unknown": 27,
+    "restricted": 0,
+    "find_probes_total": 24,
+    "find_discovered": 24,
+    "find_with_restricted_omission_notice": 6,
+    "key_root_probes": [
+      {
+        "repo": "bottle",
+        "op": "s",
+        "q": "bottle.Bottle",
+        "expected_status": "source",
+        "expected_value": null,
+        "status": "unknown",
+        "value": null,
+        "reason": "insufficient budget: need 24489 bytes",
+        "ok": false
+      },
+      {
+        "repo": "six",
+        "op": "s",
+        "q": "six.PY3",
+        "expected_status": "source",
+        "expected_value": null,
+        "status": "source",
+        "value": null,
+        "reason": null,
+        "ok": true
+      },
+      {
+        "repo": "itsdangerous",
+        "op": "s",
+        "q": "itsdangerous.signer.Signer",
+        "expected_status": "source",
+        "expected_value": null,
+        "status": "source",
+        "value": null,
+        "reason": null,
+        "ok": true
+      },
+      {
+        "repo": "requests",
+        "op": "f",
+        "q": "requests.__version__.__build__",
+        "expected_status": "verified",
+        "expected_value": 144386,
+        "status": "verified",
+        "value": 144386,
+        "reason": null,
+        "ok": true
+      },
+      {
+        "repo": "python-dotenv",
+        "op": "f",
+        "q": "dotenv.version.__version__",
+        "expected_status": "verified",
+        "expected_value": "1.2.5",
+        "status": "verified",
+        "value": "1.2.5",
+        "reason": null,
+        "ok": true
+      }
+    ]
+  },
+  "derived_package_overlay": {
+    "track": "derived_package_overlay",
+    "all_ok": true,
+    "checks": [
+      {
+        "symbol": "app.net.http.TAG",
+        "expected": "http-2.1.0",
+        "observed": "http-2.1.0",
+        "ok": true
+      },
+      {
+        "symbol": "app.net.http.TIMEOUT",
+        "expected": 120,
+        "observed": 120,
+        "ok": true
+      },
+      {
+        "symbol": "app.limits.PAIR",
+        "expected": {
+          "type": "tuple",
+          "items": [
+            8080,
+            true
+          ]
+        },
+        "observed": {
+          "items": [
+            8080,
+            true
+          ],
+          "type": "tuple"
+        },
+        "ok": true
+      },
+      {
+        "symbol": "equal_value_rewrite",
+        "expected": 120,
+        "observed": 120,
+        "ok": true
+      },
+      {
+        "symbol": "dep_edit_30",
+        "expected": 60,
+        "observed": 60,
+        "ok": true
+      },
+      {
+        "symbol": "deleted_dep",
+        "expected": "unknown",
+        "observed": "unknown",
+        "ok": true
+      }
+    ]
+  },
+  "repositories": [
+    {
+      "id": "bottle",
+      "non_test_py_files": 1,
+      "ablation": {},
+      "fact_probes": [
+        {
+          "symbol": "bottle.__author__",
+          "rel": "bottle.py",
+          "expected": "Marcel Hellkamp",
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in bottle.py"
+        },
+        {
+          "symbol": "bottle.__version__",
+          "rel": "bottle.py",
+          "expected": "0.14-dev",
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in bottle.py"
+        },
+        {
+          "symbol": "bottle.__license__",
+          "rel": "bottle.py",
+          "expected": "MIT",
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in bottle.py"
+        },
+        {
+          "symbol": "bottle.DEBUG",
+          "rel": "bottle.py",
+          "expected": false,
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in bottle.py"
+        },
+        {
+          "symbol": "bottle.NORUN",
+          "rel": "bottle.py",
+          "expected": false,
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in bottle.py"
+        }
+      ],
+      "find_probes": [
+        {
+          "symbol": "bottle._cli_parse",
+          "rel": "bottle.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 0
+        },
+        {
+          "symbol": "bottle._cli_patch",
+          "rel": "bottle.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 0
+        },
+        {
+          "symbol": "bottle._wsgi_recode",
+          "rel": "bottle.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 0
+        }
+      ]
+    },
+    {
+      "id": "six",
+      "non_test_py_files": 3,
+      "ablation": {},
+      "fact_probes": [
+        {
+          "symbol": "documentation.conf.needs_sphinx",
+          "rel": "documentation/conf.py",
+          "expected": "1.0",
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in documentation/conf.py"
+        },
+        {
+          "symbol": "documentation.conf.source_suffix",
+          "rel": "documentation/conf.py",
+          "expected": ".rst",
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in documentation/conf.py"
+        },
+        {
+          "symbol": "documentation.conf.master_doc",
+          "rel": "documentation/conf.py",
+          "expected": "index",
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in documentation/conf.py"
+        },
+        {
+          "symbol": "documentation.conf.project",
+          "rel": "documentation/conf.py",
+          "expected": "six",
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in documentation/conf.py"
+        },
+        {
+          "symbol": "documentation.conf.copyright",
+          "rel": "documentation/conf.py",
+          "expected": "2010-2024, Benjamin Peterson",
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in documentation/conf.py"
+        },
+        {
+          "symbol": "documentation.conf.pygments_style",
+          "rel": "documentation/conf.py",
+          "expected": "sphinx",
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in documentation/conf.py"
+        },
+        {
+          "symbol": "documentation.conf.html_theme",
+          "rel": "documentation/conf.py",
+          "expected": "default",
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in documentation/conf.py"
+        },
+        {
+          "symbol": "documentation.conf.htmlhelp_basename",
+          "rel": "documentation/conf.py",
+          "expected": "sixdoc",
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in documentation/conf.py"
+        }
+      ],
+      "find_probes": [
+        {
+          "symbol": "six._add_doc",
+          "rel": "six.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 0
+        },
+        {
+          "symbol": "six._import_module",
+          "rel": "six.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 0
+        },
+        {
+          "symbol": "six._LazyDescr",
+          "rel": "six.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 0
+        }
+      ]
+    },
+    {
+      "id": "iniconfig",
+      "non_test_py_files": 3,
+      "ablation": {},
+      "fact_probes": [
+        {
+          "symbol": "iniconfig._parse.COMMENTCHARS",
+          "rel": "src/iniconfig/_parse.py",
+          "expected": "#;",
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in src/iniconfig/_parse.py"
+        }
+      ],
+      "find_probes": [
+        {
+          "symbol": "iniconfig.SectionWrapper",
+          "rel": "src/iniconfig/__init__.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 0
+        },
+        {
+          "symbol": "iniconfig.IniConfig",
+          "rel": "src/iniconfig/__init__.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 0
+        },
+        {
+          "symbol": "iniconfig._parse.ParsedLine",
+          "rel": "src/iniconfig/_parse.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 0
+        }
+      ]
+    },
+    {
+      "id": "tomli",
+      "non_test_py_files": 6,
+      "ablation": {},
+      "fact_probes": [
+        {
+          "symbol": "tomli.__all__",
+          "rel": "src/tomli/__init__.py",
+          "expected": {
+            "type": "tuple",
+            "items": [
+              "loads",
+              "load",
+              "TOMLDecodeError"
+            ]
+          },
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in src/tomli/__init__.py"
+        },
+        {
+          "symbol": "tomli.__version__",
+          "rel": "src/tomli/__init__.py",
+          "expected": "2.5.0",
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in src/tomli/__init__.py"
+        },
+        {
+          "symbol": "tomli._parser.TYPE_CHECKING",
+          "rel": "src/tomli/_parser.py",
+          "expected": false,
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in src/tomli/_parser.py"
+        },
+        {
+          "symbol": "tomli._re.TYPE_CHECKING",
+          "rel": "src/tomli/_re.py",
+          "expected": false,
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in src/tomli/_re.py"
+        }
+      ],
+      "find_probes": [
+        {
+          "symbol": "scripts.use_setuptools.use_setuptools",
+          "rel": "scripts/use_setuptools.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 0
+        },
+        {
+          "symbol": "tomli._parser.DEPRECATED_DEFAULT",
+          "rel": "src/tomli/_parser.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 0
+        },
+        {
+          "symbol": "tomli._parser.TOMLDecodeError",
+          "rel": "src/tomli/_parser.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 0
+        }
+      ]
+    },
+    {
+      "id": "itsdangerous",
+      "non_test_py_files": 8,
+      "ablation": {},
+      "fact_probes": [],
+      "find_probes": [
+        {
+          "symbol": "itsdangerous._json._CompactJSON",
+          "rel": "src/itsdangerous/_json.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 1
+        },
+        {
+          "symbol": "itsdangerous.encoding.want_bytes",
+          "rel": "src/itsdangerous/encoding.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 1
+        },
+        {
+          "symbol": "itsdangerous.encoding.base64_encode",
+          "rel": "src/itsdangerous/encoding.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 1
+        }
+      ]
+    },
+    {
+      "id": "python-dotenv",
+      "non_test_py_files": 8,
+      "ablation": {
+        "v4_str_bool_tuple": 1,
+        "v4_def_coexist": 1
+      },
+      "fact_probes": [
+        {
+          "symbol": "dotenv.version.__version__",
+          "rel": "src/dotenv/version.py",
+          "expected": "1.2.5",
+          "status": "verified",
+          "observed": "1.2.5",
+          "reason": null
+        }
+      ],
+      "find_probes": [
+        {
+          "symbol": "dotenv.load_ipython_extension",
+          "rel": "src/dotenv/__init__.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 0
+        },
+        {
+          "symbol": "dotenv.get_cli_string",
+          "rel": "src/dotenv/__init__.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 0
+        },
+        {
+          "symbol": "dotenv.cli.enumerate_env",
+          "rel": "src/dotenv/cli.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 0
+        }
+      ]
+    },
+    {
+      "id": "requests",
+      "non_test_py_files": 20,
+      "ablation": {
+        "v4_str_bool_tuple": 1,
+        "v4_def_coexist": 1
+      },
+      "fact_probes": [
+        {
+          "symbol": "requests.__all__",
+          "rel": "src/requests/__init__.py",
+          "expected": {
+            "type": "tuple",
+            "items": [
+              "ConnectionError",
+              "ConnectTimeout",
+              "HTTPError",
+              "JSONDecodeError",
+              "PreparedRequest",
+              "ReadTimeout",
+              "Request",
+              "RequestException",
+              "Response",
+              "Session",
+              "Timeout",
+              "TooManyRedirects",
+              "URLRequired",
+              "codes",
+              "delete",
+              "get",
+              "head",
+              "options",
+              "packages",
+              "patch",
+              "post",
+              "put",
+              "request",
+              "session",
+              "utils"
+            ]
+          },
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in src/requests/__init__.py"
+        },
+        {
+          "symbol": "requests.__version__.__title__",
+          "rel": "src/requests/__version__.py",
+          "expected": "requests",
+          "status": "verified",
+          "observed": "requests",
+          "reason": null
+        },
+        {
+          "symbol": "requests.__version__.__description__",
+          "rel": "src/requests/__version__.py",
+          "expected": "Python HTTP for Humans.",
+          "status": "verified",
+          "observed": "Python HTTP for Humans.",
+          "reason": null
+        },
+        {
+          "symbol": "requests.__version__.__url__",
+          "rel": "src/requests/__version__.py",
+          "expected": "https://requests.readthedocs.io",
+          "status": "verified",
+          "observed": "https://requests.readthedocs.io",
+          "reason": null
+        },
+        {
+          "symbol": "requests.__version__.__version__",
+          "rel": "src/requests/__version__.py",
+          "expected": "2.34.2",
+          "status": "verified",
+          "observed": "2.34.2",
+          "reason": null
+        },
+        {
+          "symbol": "requests.__version__.__build__",
+          "rel": "src/requests/__version__.py",
+          "expected": 144386,
+          "status": "verified",
+          "observed": 144386,
+          "reason": null
+        },
+        {
+          "symbol": "requests.__version__.__author__",
+          "rel": "src/requests/__version__.py",
+          "expected": "Kenneth Reitz",
+          "status": "verified",
+          "observed": "Kenneth Reitz",
+          "reason": null
+        },
+        {
+          "symbol": "requests.__version__.__author_email__",
+          "rel": "src/requests/__version__.py",
+          "expected": "me@kennethreitz.org",
+          "status": "verified",
+          "observed": "me@kennethreitz.org",
+          "reason": null
+        }
+      ],
+      "find_probes": [
+        {
+          "symbol": "requests.check_compatibility",
+          "rel": "src/requests/__init__.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 7
+        },
+        {
+          "symbol": "requests._check_cryptography",
+          "rel": "src/requests/__init__.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 7
+        },
+        {
+          "symbol": "requests._internal_utils.to_native_string",
+          "rel": "src/requests/_internal_utils.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 7
+        }
+      ]
+    },
+    {
+      "id": "click",
+      "non_test_py_files": 17,
+      "ablation": {
+        "v4_def_coexist": 1
+      },
+      "fact_probes": [
+        {
+          "symbol": "click._winconsole.PyBUF_SIMPLE",
+          "rel": "src/click/_winconsole.py",
+          "expected": 0,
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in src/click/_winconsole.py"
+        },
+        {
+          "symbol": "click._winconsole.PyBUF_WRITABLE",
+          "rel": "src/click/_winconsole.py",
+          "expected": 1,
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in src/click/_winconsole.py"
+        },
+        {
+          "symbol": "click._winconsole.ERROR_SUCCESS",
+          "rel": "src/click/_winconsole.py",
+          "expected": 0,
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in src/click/_winconsole.py"
+        },
+        {
+          "symbol": "click._winconsole.ERROR_NOT_ENOUGH_MEMORY",
+          "rel": "src/click/_winconsole.py",
+          "expected": 8,
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in src/click/_winconsole.py"
+        },
+        {
+          "symbol": "click._winconsole.ERROR_OPERATION_ABORTED",
+          "rel": "src/click/_winconsole.py",
+          "expected": 995,
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in src/click/_winconsole.py"
+        },
+        {
+          "symbol": "click._winconsole.MAX_BYTES_WRITTEN",
+          "rel": "src/click/_winconsole.py",
+          "expected": 32767,
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in src/click/_winconsole.py"
+        },
+        {
+          "symbol": "click.core._HELP_OPTION_STORAGE_NAME",
+          "rel": "src/click/core.py",
+          "expected": "_click_default_help",
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in src/click/core.py"
+        },
+        {
+          "symbol": "click.shell_completion._SOURCE_BASH",
+          "rel": "src/click/shell_completion.py",
+          "expected": "%(complete_func)s() {\n    local IFS=$'\\n'\n    local response\n\n    response=$(env COMP_WORDS=\"${COMP_WORDS[*]}\" COMP_CWORD=$COMP_CWORD %(complete_var)s=bash_complete $1)\n\n    for completion in $response; do\n        IFS=',' read type value <<< \"$completion\"\n\n        if [[ $type == 'dir' ]]; then\n            COMPREPLY=()\n            compopt -o dirnames\n        elif [[ $type == 'file' ]]; then\n            COMPREPLY=()\n            compopt -o default\n        elif [[ $type == 'plain' ]]; then\n            COMPREPLY+=($value)\n        fi\n    done\n\n    return 0\n}\n\n%(complete_func)s_setup() {\n    complete -o nosort -F %(complete_func)s %(prog_name)s\n}\n\n%(complete_func)s_setup;\n",
+          "status": "unknown",
+          "observed": null,
+          "reason": "unsupported or dynamic statement in src/click/shell_completion.py"
+        }
+      ],
+      "find_probes": [
+        {
+          "symbol": "click.__getattr__",
+          "rel": "src/click/__init__.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 0
+        },
+        {
+          "symbol": "click._base_utils._split_opt",
+          "rel": "src/click/_base_utils.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 0
+        },
+        {
+          "symbol": "click._compat._make_text_stream",
+          "rel": "src/click/_compat.py",
+          "status": "source",
+          "excerpts": 1,
+          "omitted_restricted": 0
+        }
+      ]
+    }
+  ]
+}
