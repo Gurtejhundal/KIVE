@@ -1,0 +1,65 @@
+{
+  "source": "docs/benchmarks/m5.3/data/ollama/results.jsonl",
+  "sha256": "a51ebfd79653c9d01eac0cc31b10533c52beb42913c3a800a0f474755afa4f4e",
+  "original_base": "e6105ab82733374652b9f99e58aff403e57ae941",
+  "model_calls": 0,
+  "continuity": {
+    "prompt_tokens": {
+      "B_native_opt_nodigest": 408,
+      "E_kive_compact": 194.4,
+      "reduction_pct": 52.352941176470594,
+      "paired_percentile_95": [
+        52.25490196078431,
+        52.450980392156865
+      ]
+    },
+    "uncached_prompt_tokens": {
+      "B_native_opt_nodigest": 178.4,
+      "E_kive_compact": 93.6,
+      "reduction_pct": 47.53363228699552,
+      "paired_percentile_95": [
+        35.340909090909086,
+        54.4759825327511
+      ]
+    },
+    "e2e_ms": {
+      "B_native_opt_nodigest": 3125.17,
+      "E_kive_compact": 2304.0,
+      "reduction_pct": 26.276010585024178,
+      "paired_percentile_95": [
+        18.60703709898296,
+        31.170475466985003
+      ]
+    },
+    "first_credit": {
+      "B_native_opt_nodigest": 13.6,
+      "E_kive_compact": 44.8
+    },
+    "addback_sensitivity": {
+      "B_native_opt_nodigest": 192,
+      "E_kive_compact": 138.4,
+      "reduction_pct": 27.916666666666668,
+      "paired_percentile_95": [
+        27.708333333333336,
+        28.125
+      ]
+    }
+  },
+  "rows": 127,
+  "original_flags": 6,
+  "quarantined": [
+    68,
+    75
+  ],
+  "wrong_unedited_depth": [
+    78,
+    80,
+    85,
+    91
+  ],
+  "post_edit": 12,
+  "eligible": 12,
+  "stale_final": 0,
+  "autonomous_loops": 11,
+  "limitations": "No historical tool bodies. Addback is arithmetic only. Five pairs share one fixture."
+}

@@ -1438,7 +1438,7 @@ fn compact_and_compact_source_modes_audit_recovery_and_invalidation() {
     let h1 = b["ref"].as_str().unwrap().to_owned();
     let parts: Vec<&str> = h1.split('-').collect();
     assert_eq!(parts.len(), 2);
-    assert_eq!(parts[0].len(), 8);
+    assert_eq!(parts[0].len(), 22);
     assert_eq!(parts[1], "1");
     assert!(
         !txt.contains("digest"),

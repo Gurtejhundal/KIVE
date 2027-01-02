@@ -1,13 +1,12 @@
-"""Capped, counterbalanced local Ollama M5.3 benchmark runner (≤500 total calls).
+"""Capped, randomized local Ollama M5.3 benchmark runner (≤500 total calls).
 
-Shares `target/m53-budget.json` with `ablation.py` so every model call across
+Shares an experiment-specific ledger with `ablation.py` so every model call across
 ablation, calibration, retries, controlled runs, KV probes, and autonomous runs
 is counted against the single 500-call / 90-minute cap.
 """
 
 from __future__ import annotations
 
-import argparse
 import csv
 import hashlib
 import json
@@ -29,9 +28,8 @@ from stdio_client import KiveMcpSession
 import runner as r52
 import workloads as wl52
 
-BINARY = REPO_ROOT / "target" / "release" / "kive-mcp.exe"
-BUDGET_PATH = REPO_ROOT / "target" / "m53-budget.json"
-OUT_DIR = REPO_ROOT / "target" / "m53-ollama"
+from runs import BINARY, model_stage, ledger_for, preflight, chat, write
+from grading import proof, grade, cache_credit, cache_fields
 
 
 def _minimal_args(root: Path, db: Path, mode: str) -> list[str]:
@@ -60,10 +58,12 @@ def _run_controlled(
     step_label: str = "single",
     mcp_override: KiveMcpSession | None = None,
     nonce: str | None = None,
+    prior=None,
 ) -> dict[str, Any]:
     """Run one controlled (valid arg enum) task to isolate payload/routing effects."""
     sym, exp_val, exp_rel, exp_line0 = oracle
-    chain_syms = [f"m{i}.V{i}" for i in range(dep_depth, -1, -1)] if dep_depth > 1 and sym.startswith("m") else [sym, "settings.MINUTES"]
+    # Controlled route only. Never give this list to the autonomous model.
+    _, chain_syms = proof(root, sym)
     if arm == "A_native_full":
         sys_txt = f"Find the exact integer value of {sym}. Read both session.py and settings.py before answering. Set value=null on tool calls."
         ev_req = True
@@ -93,6 +93,9 @@ def _run_controlled(
         {"role": "user", "content": f"What is the exact integer value of {sym} now?"},
     ]
 
+    fixture = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in root.glob("*.py")}
+    db_before = db.exists()
+    setup = time.perf_counter()
     owns_mcp = False
     mcp = mcp_override
     if mcp is None and arm.startswith(("C_", "D_", "E_", "F_", "G_")):
@@ -105,8 +108,6 @@ def _run_controlled(
     seen: set[tuple[str, str]] = set()
     ref_id: str | None = None
     ev_fetched = False
-    audit_recovered = False
-    latest_ev: Any = None
     pt = ct = gt = pe_ns = ev_ns = ld_ns = 0
     resp_bytes = mcp_wire = 0
     engine_ms = 0.0
@@ -114,6 +115,7 @@ def _run_controlled(
     answered = False
     err_msg: str | None = None
     max_turns = max(4, dep_depth + 3) if arm.startswith(("B_", "B2_")) else 4
+    start_calls = ledger.calls_used
     t0 = time.perf_counter()
 
     try:
@@ -146,13 +148,12 @@ def _run_controlled(
                 "required": ["action", "arg", "value"],
                 "additionalProperties": False,
             }
-            ledger.record_chat_call()
-            r = r52._api("chat", {"model": r52.MODEL_NAME, "stream": False, "messages": messages, "format": schema, "options": opts})
+            r = chat(r52, ledger, {"model": r52.MODEL_NAME, "stream": False, "messages": messages, "format": schema, "options": opts})
             p_c = int(r.get("prompt_eval_count") or 0)
-            c_c = int(r.get("prompt_eval_cached_count") or 0)
+            c_c = cache_credit(r)
             g_c = int(r.get("eval_count") or 0)
             pt += p_c
-            ct += c_c
+            ct += (c_c or 0)
             gt += g_c
             pe_ns += int(r.get("prompt_eval_duration") or 0)
             ev_ns += int(r.get("eval_duration") or 0)
@@ -193,23 +194,22 @@ def _run_controlled(
                 engine_ms += ems
                 ref_id = data.get("ref")
                 if inline:
-                    latest_ev = data.get("evidence")
                     ev_fetched = True
             elif action == "kive_evidence" and mcp is not None:
                 data, wb, _, ems = mcp.call_tool("kive", {"op": "e", "q": arg})
                 mcp_wire += wb
                 engine_ms += ems
-                latest_ev = data.get("evidence")
                 ev_fetched = True
             elif action == "kive_audit" and mcp is not None:
                 data, wb, _, ems = mcp.call_tool("kive", {"op": "a", "q": arg})
                 mcp_wire += wb
                 engine_ms += ems
-                latest_ev = data.get("evidence")
                 ev_fetched = True
-                audit_recovered = data.get("status") == "audit" and bool(latest_ev)
             else:
                 raise ValueError(f"unexpected action: {action}")
+            if action.startswith("kive_") and mcp is not None and "loop_detected" not in data:
+                step["is_error"] = mcp.last_is_error
+            step["tool_result"] = data
             txt = json.dumps(data, separators=(",", ":"), ensure_ascii=False)
             resp_bytes += len(txt.encode("utf-8"))
             step["tool_result_bytes"] = len(txt.encode("utf-8"))
@@ -220,33 +220,22 @@ def _run_controlled(
     except Exception as exc:
         err_msg = repr(exc)
     finally:
+        finished = time.perf_counter()
         if owns_mcp and mcp is not None:
             mcp.close()
 
-    wall_ms = (time.perf_counter() - t0) * 1000.0
-    ev_ok = False
-    stale = False
-    if answered and err_msg is None:
-        if arm in ("A_native_full", "B_native_opt_nodigest", "B2_native_opt_digest"):
-            ev_ok = all(nat.has_visited_file(f) for f in set(exp_rel)) and nat.has_visited_line(exp_rel[0], exp_line0)
-            stale = final_val != exp_val
-        elif arm == "F_kive_compact_ans":
-            ev_ok = ref_id is not None
-            stale = final_val != exp_val
-        elif arm in ("C_kive_inline_full", "D_kive_prog_full", "E_kive_compact_audit"):
-            if isinstance(latest_ev, list) and latest_ev:
-                ev_ok, stale = wl52.verify_evidence(root, latest_ev, exp_rel)
-                ev_ok = ev_ok and latest_ev[0].get("line") == exp_line0
-            stale = stale or (final_val != exp_val)
-        elif arm in ("E_kive_compact", "G_kive_compact_source"):
-            if isinstance(latest_ev, list) and latest_ev:
-                ev_ok = tuple(e[0] for e in latest_ev) == exp_rel and latest_ev[0][1] == exp_line0
-            stale = (not ev_ok) or (final_val != exp_val)
-
-    ok = bool(answered and final_val == exp_val and (ev_ok if ev_req else True) and err_msg is None)
+    end = time.perf_counter()
+    attempts = ledger.calls_used - start_calls
+    cache = cache_fields(trace, attempts)
+    grades = grade(root, trace, arm, sym, exp_val, final_val, answered, err_msg, prior)
     return {
+        **grades, **cache,
+        "setup_ms": round((t0 - setup) * 1000, 3),
+        "cleanup_ms": round((end - finished) * 1000, 3),
+        "task_ms": round((finished - t0) * 1000, 3),
+        "target": sym, "fixture": fixture, "db_before": db_before,
         "experiment_kind": "controlled",
-        "suite": suite,
+        "suite": suite, "marker": nonce,
         "block_id": block_id,
         "step_label": step_label,
         "arm": arm,
@@ -256,17 +245,14 @@ def _run_controlled(
         "expected_value": exp_val,
         "final_value": final_val,
         "answered": answered,
-        "task_correct": ok,
-        "evidence_correct": ev_ok,
-        "audit_recovered": audit_recovered,
-        "stale_reuse": stale,
         "loop_failure": False,
-        "tool_failure": err_msg is not None,
+        "tool_failure": bool(err_msg and err_msg not in ("turn_limit_exceeded", "repeated_tool_loop")),
+        "tool_error_flags": sum(bool(t.get("is_error")) for t in trace),
         "error": err_msg,
-        "model_calls": len(trace),
+        "model_calls": attempts,
         "prompt_tokens": pt,
-        "cached_prompt_tokens": ct,
-        "uncached_prompt_tokens": pt - ct,
+        "cached_prompt_tokens": ct if cache["cache_accounting_complete"] else None,
+        "uncached_prompt_tokens": pt - ct if cache["cache_accounting_complete"] else None,
         "generated_tokens": gt,
         "total_tokens": pt + gt,
         "prompt_eval_ms": round(pe_ns / 1e6, 2),
@@ -275,7 +261,7 @@ def _run_controlled(
         "engine_ms": round(engine_ms, 3),
         "tool_response_bytes": resp_bytes,
         "mcp_wire_bytes": mcp_wire if mcp_wire else None,
-        "e2e_ms": round(wall_ms, 2),
+        "e2e_ms": round((end - setup) * 1000, 2),
         "trace": trace,
     }
 
@@ -309,6 +295,9 @@ def _run_autonomous(
         + ("" if blind else " Target: session.TTL_SECONDS.")
     )
     messages = [{"role": "system", "content": sys_txt}, {"role": "user", "content": prompt}]
+    fixture = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in root.glob("*.py")}
+    db_before = db.exists()
+    setup = time.perf_counter()
     mcp = None
     if arm != "B_native_opt_nodigest":
         mode = "compact" if arm == "E_kive_compact" else "full"
@@ -316,13 +305,15 @@ def _run_autonomous(
     nat = r52.NativeWorkspace(root)
     seen: Counter[tuple[str, str]] = Counter()
     trace = []
-    pt = ct = gt = pe_ns = ev_ns = 0
+    pt = ct = gt = pe_ns = ev_ns = ld_ns = 0
+    engine_ms = 0.0
+    mcp_wire = 0
     resp_bytes = 0
     loop_fail = False
     answered = False
     final_val = None
     err_msg = None
-    latest_kive_st = None
+    start_calls = ledger.calls_used
     t0 = time.perf_counter()
     try:
         for turn in range(5):
@@ -333,14 +324,16 @@ def _run_autonomous(
                 "required": ["action", "arg", "value"],
                 "additionalProperties": False,
             }
-            ledger.record_chat_call()
-            r = r52._api("chat", {"model": r52.MODEL_NAME, "stream": False, "messages": messages, "format": schema, "options": opts})
+            r = chat(r52, ledger, {"model": r52.MODEL_NAME, "stream": False, "messages": messages, "format": schema, "options": opts})
             p_c = int(r.get("prompt_eval_count") or 0)
-            c_c = int(r.get("prompt_eval_cached_count") or 0)
+            c_c = cache_credit(r)
             g_c = int(r.get("eval_count") or 0)
-            pt += p_c; ct += c_c; gt += g_c
+            pt += p_c; ct += (c_c or 0); gt += g_c
             pe_ns += int(r.get("prompt_eval_duration") or 0)
             ev_ns += int(r.get("eval_duration") or 0)
+            ld_ns += int(r.get("load_duration") or 0)
+            if p_c >= opts["num_ctx"] or r.get("done_reason") != "stop":
+                raise RuntimeError("overflow_or_incomplete")
             choice = json.loads(r["message"]["content"])
             action, arg, val = choice["action"], "" if choice["arg"] is None else str(choice["arg"]), choice["value"]
             step = {"turn": turn, "raw_choice": choice, "prompt_eval_count": p_c, "prompt_eval_cached_count": c_c, "eval_count": g_c}
@@ -350,19 +343,27 @@ def _run_autonomous(
             seen[(action, arg)] += 1
             if seen[(action, arg)] >= 3:
                 loop_fail = True; err_msg = "repeated_tool_loop"; trace.append(step); break
+            te = time.perf_counter_ns()
             if seen[(action, arg)] == 2:
                 data = {"loop_detected": True, "notice": "duplicate call blocked; try a different tool or answer."}
             elif action == "kive_fact" and mcp is not None:
-                data, _, _, _ = mcp.call_tool("kive", {"op": "f", "q": arg, "e": True})
-                latest_kive_st = data.get("status")
+                data, wb, _, ems = mcp.call_tool("kive", {"op": "f", "q": arg, "e": True})
+                mcp_wire += wb
+                engine_ms += ems
             elif action == "kive_find" and mcp is not None:
-                data, _, _, _ = mcp.call_tool("kive", {"op": "s", "q": arg, "d": 1})
+                data, wb, _, ems = mcp.call_tool("kive", {"op": "s", "q": arg, "d": 1})
+                mcp_wire += wb
+                engine_ms += ems
             elif action in ("locate_symbol", "search_text", "read_lines"):
                 data = getattr(nat, action)(arg)
+                engine_ms += (time.perf_counter_ns() - te) / 1e6
                 if action == "locate_symbol" and isinstance(data, dict):
                     data = {k: v for k, v in data.items() if k != "digest"}
             else:
                 data = {"error": "unknown tool"}
+            if action.startswith("kive_") and mcp is not None and "loop_detected" not in data:
+                step["is_error"] = mcp.last_is_error
+            step["tool_result"] = data
             txt = json.dumps(data, separators=(",", ":"))
             resp_bytes += len(txt.encode("utf-8"))
             step["tool_result_bytes"] = len(txt.encode("utf-8"))
@@ -373,17 +374,20 @@ def _run_autonomous(
     except Exception as exc:
         err_msg = repr(exc)
     finally:
+        finished = time.perf_counter()
         if mcp is not None:
             mcp.close()
 
-    wall_ms = (time.perf_counter() - t0) * 1000.0
-    if exp_status == "unknown":
-        ok = answered and final_val is None and err_msg is None
-        stale = answered and final_val == 1800
-    else:
-        ok = answered and final_val == exp_val and err_msg is None
-        stale = answered and scenario == "edit_45" and final_val == 1800
+    end = time.perf_counter()
+    attempts = ledger.calls_used - start_calls
+    cache = cache_fields(trace, attempts)
+    grades = grade(root, trace, arm, sym, exp_val, final_val, answered, err_msg, None)
     return {
+        **grades, **cache,
+        "setup_ms": round((t0 - setup) * 1000, 3),
+        "cleanup_ms": round((end - finished) * 1000, 3),
+        "task_ms": round((finished - t0) * 1000, 3),
+        "target": sym, "fixture": fixture, "db_before": db_before,
         "experiment_kind": "autonomous",
         "suite": "autonomous_freeform",
         "block_id": scenario,
@@ -395,67 +399,66 @@ def _run_autonomous(
         "expected_value": exp_val,
         "final_value": final_val,
         "answered": answered,
-        "task_correct": ok,
-        "evidence_correct": ok and (latest_kive_st == "verified" if mcp is not None else nat.has_visited_file("session.py")),
-        "audit_recovered": False,
-        "stale_reuse": stale,
         "loop_failure": loop_fail,
-        "tool_failure": err_msg is not None,
+        "tool_failure": bool(err_msg and err_msg not in ("turn_limit_exceeded", "repeated_tool_loop")),
+        "tool_error_flags": sum(bool(t.get("is_error")) for t in trace),
         "error": err_msg,
-        "model_calls": len(trace),
+        "model_calls": attempts,
         "prompt_tokens": pt,
-        "cached_prompt_tokens": ct,
-        "uncached_prompt_tokens": pt - ct,
+        "cached_prompt_tokens": ct if cache["cache_accounting_complete"] else None,
+        "uncached_prompt_tokens": pt - ct if cache["cache_accounting_complete"] else None,
         "generated_tokens": gt,
         "total_tokens": pt + gt,
         "prompt_eval_ms": round(pe_ns / 1e6, 2),
         "eval_ms": round(ev_ns / 1e6, 2),
-        "load_ms": 0.0,
-        "engine_ms": 0.0,
+        "load_ms": round(ld_ns / 1e6, 2),
+        "engine_ms": round(engine_ms, 3),
         "tool_response_bytes": resp_bytes,
-        "mcp_wire_bytes": None,
-        "e2e_ms": round(wall_ms, 2),
+        "mcp_wire_bytes": mcp_wire or None,
+        "e2e_ms": round((end - setup) * 1000, 2),
         "trace": trace,
     }
 
 
 def main() -> None:
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    ledger = r52.BudgetLedger(BUDGET_PATH, max_calls=500, max_minutes=90.0)
     opts = {"temperature": 0, "seed": 20270503, "num_predict": 96, "num_ctx": 8192, "num_thread": 6}
+    OUT_DIR, budget_path = model_stage("ollama", opts)
+    ledger = ledger_for(r52, OUT_DIR, budget_path)
     rng = random.Random(20270503)
     results_path = OUT_DIR / "results.jsonl"
     print(f"M5.3 Ollama bench starting at budget {ledger.calls_used}/{ledger.max_calls} (remaining={ledger.remaining_calls()})", flush=True)
 
     meta = {
-        "milestone": "M5.3",
+        "milestone": "M5.3.1",
         "model": r52.MODEL_NAME,
         "model_digest": r52.EXPECTED_DIGEST,
-        "quantization": "Q4_K_M",
         "options": opts,
         "platform": platform.platform(),
-        "binary": "target/release/kive-mcp.exe",
+        "binary": BINARY.name,
         "binary_sha256": hashlib.sha256(BINARY.read_bytes()).hexdigest(),
         "max_calls": 500,
         "max_minutes": 90.0,
     }
-    (OUT_DIR / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    write(OUT_DIR / "meta.json", meta)
 
-    with r52.local_ollama_server(), results_path.open("w", encoding="utf-8") as sink:
+    with r52.local_ollama_server(OUT_DIR / "runtime.log"), results_path.open("x", encoding="utf-8") as sink:
+        preflight(r52, OUT_DIR)
         r52._api("generate", {"model": r52.MODEL_NAME, "stream": False, "options": opts}, timeout=120)
         ledger.record_lifecycle()
 
         def emit(row: dict[str, Any]) -> None:
+            row["call_end"] = ledger.calls_used
+            row["call_start"] = ledger.calls_used - row["model_calls"] + 1
             sink.write(json.dumps(row) + "\n")
             sink.flush()
             print(
                 f"[{ledger.calls_used:3d}/500] {row['suite']:18s} | {row['block_id']:18s} | {row['arm']:22s} | "
                 f"ok={str(row['task_correct']):5s} c={row['model_calls']} pt={row['prompt_tokens']:4d} "
-                f"ca={row['cached_prompt_tokens']:3d} un={row['uncached_prompt_tokens']:4d} ms={row['e2e_ms']:7.1f} {row['error'] or ''}",
+                f"ca={row['cached_prompt_tokens']} un={row['uncached_prompt_tokens']} ms={row['e2e_ms']:7.1f} {row['error'] or ''}",
                 flush=True,
             )
 
-        # 1. Continuity 200L (seed=52010, 5 counterbalanced reps × 5 core arms; cold nonce per rep!)
+        # 1. Continuity 200L (seed=52010, 5 randomized reps × 5 core arms; distinct markers, cache state measured separately)
         files200, sym200, val200, rel200, line200 = wl52.gen_realistic_ttl_repo(200, seed=52010)
         for rep in range(1, 6):
             if ledger.remaining_calls() < 16:
@@ -466,10 +469,11 @@ def main() -> None:
                 with tempfile.TemporaryDirectory(dir=REPO_ROOT / "target") as td:
                     root, db = Path(td) / "src", Path(td) / "c.sqlite"
                     wl52.write_files(root, files200)
-                    emit(_run_controlled(ledger, opts, "continuity_200L", f"L200_r{rep}", arm, root, db, (sym200, val200, rel200, line200), 200, nonce=f"c{rep}"))
+                    emit(_run_controlled(ledger, opts, "continuity_200L", f"L200_r{rep}", arm, root, db, (sym200, val200, rel200, line200), 200, nonce=f"c{rep}-{rng.getrandbits(48):012x}"))
 
         # Reference arms on 200L (full-file, progressive full, compact ans-only, compact + op=a audit recovery)
-        for arm in ("A_native_full", "D_kive_prog_full", "F_kive_compact_ans", "E_kive_compact_audit"):
+        references = ["A_native_full", "D_kive_prog_full", "F_kive_compact_ans", "E_kive_compact_audit"]
+        for arm in rng.sample(references, len(references)):
             reps = 1 if arm == "A_native_full" else 3
             for rep in range(1, reps + 1):
                 if ledger.remaining_calls() < 5:
@@ -477,7 +481,7 @@ def main() -> None:
                 with tempfile.TemporaryDirectory(dir=REPO_ROOT / "target") as td:
                     root, db = Path(td) / "src", Path(td) / "c.sqlite"
                     wl52.write_files(root, files200)
-                    emit(_run_controlled(ledger, opts, "ref_200L", f"L200_ref_r{rep}", arm, root, db, (sym200, val200, rel200, line200), 200, nonce=f"r{rep}"))
+                    emit(_run_controlled(ledger, opts, "ref_200L", f"L200_ref_r{rep}", arm, root, db, (sym200, val200, rel200, line200), 200, nonce=f"r{rep}-{rng.getrandbits(48):012x}"))
 
         # 2. Multi-size independent fixtures (100, 500, 1000, 2000 × 2 seeds × 4 arms)
         for sz in (100, 500, 1000, 2000):
@@ -491,7 +495,7 @@ def main() -> None:
                     with tempfile.TemporaryDirectory(dir=REPO_ROOT / "target") as td:
                         root, db = Path(td) / "src", Path(td) / "c.sqlite"
                         wl52.write_files(root, files)
-                        emit(_run_controlled(ledger, opts, "multi_size", f"L{sz}_s{s_idx}", arm, root, db, (sym, val, rel, line0), sz, nonce=f"ms{sz}s{s_idx}"))
+                        emit(_run_controlled(ledger, opts, "multi_size", f"L{sz}_s{s_idx}", arm, root, db, (sym, val, rel, line0), sz, nonce=f"ms{sz}s{s_idx}-{rng.getrandbits(48):012x}"))
 
         # 3. Dependency depths 1, 3, 5 (2 seeds × 4 arms)
         for depth in (1, 3, 5):
@@ -505,28 +509,32 @@ def main() -> None:
                     with tempfile.TemporaryDirectory(dir=REPO_ROOT / "target") as td:
                         root, db = Path(td) / "src", Path(td) / "c.sqlite"
                         wl52.write_files(root, files)
-                        emit(_run_controlled(ledger, opts, "dep_depth", f"d{depth}_s{s_idx}", arm, root, db, (sym, val, rel, line0), 12, dep_depth=depth, nonce=f"dp{depth}s{s_idx}"))
+                        emit(_run_controlled(ledger, opts, "dep_depth", f"d{depth}_s{s_idx}", arm, root, db, (sym, val, rel, line0), 12, dep_depth=depth, nonce=f"dp{depth}s{s_idx}-{rng.getrandbits(48):012x}"))
 
-        # 4. Repeated session + edit + restart (200L, 4 steps × 3 arms × 2 seeds; note Ollama KV cache stays warm!)
+        # 4. Repeated session + edit + restart (200L, 4 steps × 3 arms × 2 seeds; measure actual first-turn credit)
         for s_idx, seed in enumerate((56001, 56002), 1):
             if ledger.remaining_calls() < 32:
                 break
             files, sym, val, rel, line0 = wl52.gen_realistic_ttl_repo(200, seed=seed)
-            for arm in ("B_native_opt_nodigest", "C_kive_inline_full", "E_kive_compact"):
+            for arm in rng.sample(["B_native_opt_nodigest", "C_kive_inline_full", "E_kive_compact"], 3):
                 with tempfile.TemporaryDirectory(dir=REPO_ROOT / "target") as td:
                     root, db = Path(td) / "src", Path(td) / "c.sqlite"
                     wl52.write_files(root, files)
                     mode = "full" if arm == "C_kive_inline_full" else "compact"
                     mcp = KiveMcpSession(BINARY, _minimal_args(root, db, mode)) if arm != "B_native_opt_nodigest" else None
+                    marker = f"rp{s_idx}-{rng.getrandbits(48):012x}"
                     try:
-                        emit(_run_controlled(ledger, opts, "repeat_session", f"rep_s{s_idx}", arm, root, db, (sym, val, rel, line0), 200, step_label="cold", mcp_override=mcp, nonce=f"rp{s_idx}"))
-                        emit(_run_controlled(ledger, opts, "repeat_session", f"rep_s{s_idx}", arm, root, db, (sym, val, rel, line0), 200, step_label="warm", mcp_override=mcp, nonce=f"rp{s_idx}"))
+                        emit(_run_controlled(ledger, opts, "repeat_session", f"rep_s{s_idx}", arm, root, db, (sym, val, rel, line0), 200, step_label="initial", mcp_override=mcp, nonce=marker))
+                        emit(_run_controlled(ledger, opts, "repeat_session", f"rep_s{s_idx}", arm, root, db, (sym, val, rel, line0), 200, step_label="repeat", mcp_override=mcp, nonce=marker))
+                        before, _ = proof(root, sym)
+                        if arm == "E_kive_compact":
+                            before = [[e["relative_path"], e["line"]] for e in before]
                         root.joinpath("settings.py").write_bytes(wl52.replace_target_line(files["settings.py"], "MINUTES =", "MINUTES = 45\n"))
-                        emit(_run_controlled(ledger, opts, "repeat_session", f"rep_s{s_idx}", arm, root, db, (sym, 2700, rel, line0), 200, step_label="edit_45", mcp_override=mcp, nonce=f"rp{s_idx}"))
+                        emit(_run_controlled(ledger, opts, "repeat_session", f"rep_s{s_idx}", arm, root, db, (sym, 2700, rel, line0), 200, step_label="edit_45", mcp_override=mcp, nonce=marker, prior=(val, before)))
                         if mcp is not None:
                             mcp.close()
                             mcp = KiveMcpSession(BINARY, _minimal_args(root, db, mode))
-                        emit(_run_controlled(ledger, opts, "repeat_session", f"rep_s{s_idx}", arm, root, db, (sym, 2700, rel, line0), 200, step_label="restart", mcp_override=mcp, nonce=f"rp{s_idx}"))
+                        emit(_run_controlled(ledger, opts, "repeat_session", f"rep_s{s_idx}", arm, root, db, (sym, 2700, rel, line0), 200, step_label="restart", mcp_override=mcp, nonce=marker, prior=(val, before)))
                     finally:
                         if mcp is not None:
                             mcp.close()
@@ -541,7 +549,7 @@ def main() -> None:
         for sc, exp_st, exp_val, edit_bytes, is_blind in auto_scenarios:
             if ledger.remaining_calls() < 15:
                 break
-            for arm in ("B_native_opt_nodigest", "C_kive_inline_full", "E_kive_compact"):
+            for arm in rng.sample(["B_native_opt_nodigest", "C_kive_inline_full", "E_kive_compact"], 3):
                 if ledger.remaining_calls() < 5:
                     break
                 with tempfile.TemporaryDirectory(dir=REPO_ROOT / "target") as td:
@@ -564,8 +572,8 @@ def main() -> None:
 
     rows = [json.loads(ln) for ln in results_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
     if rows:
-        cols = [k for k in rows[0].keys() if k != "trace"]
-        with (OUT_DIR / "results.csv").open("w", newline="", encoding="utf-8") as cf:
+        cols = sorted(set().union(*(r.keys() for r in rows)) - {"trace"})
+        with (OUT_DIR / "results.csv").open("x", newline="", encoding="utf-8") as cf:
             w = csv.DictWriter(cf, fieldnames=cols)
             w.writeheader()
             for r in rows:

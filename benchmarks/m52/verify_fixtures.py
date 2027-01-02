@@ -6,6 +6,7 @@ op, and blind fixture satisfies KIVE verifier limits before spending Ollama call
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import tempfile
@@ -20,7 +21,7 @@ from stdio_client import KiveMcpSession
 import tasks as task_mod
 import workloads as wl
 
-BINARY = REPO_ROOT / "target" / "release" / "kive-mcp.exe"
+BINARY = REPO_ROOT / "target" / "release" / ("kive-mcp.exe" if sys.platform == "win32" else "kive-mcp")
 
 
 def main() -> None:
@@ -75,9 +76,12 @@ def main() -> None:
         seen_fixtures[key] = rec
         rows.append(rec)
 
-    out_path = REPO_ROOT / "target" / "m52-fixture-check.json"
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", type=Path)
+    out_path = parser.parse_args().out or REPO_ROOT / "target" / "m52-fixture-check.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps({"rows": rows, "failures": failures}, indent=2), encoding="utf-8")
+    with out_path.open("x", encoding="utf-8") as sink:
+        sink.write(json.dumps({"rows": rows, "failures": failures}, indent=2))
     print(f"Checked {len(rows)} distinct M5.2 fixtures; failures={len(failures)}")
     for r in rows:
         print(f"  {r['block_id']:24s} lines={r['lines']:4d} cfgB={r['settings_bytes']:6d} line0={str(r['expected_line0']):4s} kive={r['kive_status']:8s} payB={r['inline_payload_bytes']:5d} ms={r['engine_ms']:6.2f} ok={r['verified_ok']}")

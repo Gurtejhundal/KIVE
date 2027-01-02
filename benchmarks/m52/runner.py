@@ -96,7 +96,7 @@ def _api(route: str, body: dict[str, Any] | None = None, timeout: float = 180.0)
 
 
 @contextmanager
-def local_ollama_server():
+def local_ollama_server(log_path=None):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 11439))
     env = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP") if k in os.environ}
@@ -108,9 +108,9 @@ def local_ollama_server():
         OLLAMA_NUM_PARALLEL="1",
         OLLAMA_KEEP_ALIVE="90s",
     )
-    log_path = OLLAMA_BASE / "m52_session.log"
-    with log_path.open("w", encoding="utf-8") as log, subprocess.Popen(
-        [str(OLLAMA_BASE / "ollama.exe"), "serve"],
+    log_path = log_path or OLLAMA_BASE / f"m52_session_{time.time_ns()}.log"
+    with log_path.open("x", encoding="utf-8") as log, subprocess.Popen(
+        [str(OLLAMA_BASE / ("ollama" + EXE_SUFFIX)), "serve"],
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         env=env,
         cwd=OLLAMA_BASE,
@@ -142,12 +142,17 @@ def local_ollama_server():
 class BudgetLedger:
     """Persistent M5.2 call and wall-clock ledger (isolated from M5.1)."""
 
-    def __init__(self, path: Path, max_calls: int, max_minutes: float) -> None:
+    def __init__(self, path: Path, max_calls: int, max_minutes: float, *, milestone="M5.2", identity=None) -> None:
+        self.milestone = milestone
+        self.identity = identity
         self.path = path
         self.max_calls = max_calls
         self.max_minutes = max_minutes
         if path.exists():
             data = json.loads(path.read_text(encoding="utf-8"))
+            if (data.get("milestone"), data.get("identity"), data["max_calls"], data["max_minutes"]) != (
+                    milestone, identity, max_calls, max_minutes):
+                raise ValueError("incompatible budget identity or limits")
             self.calls_used = int(data["calls_used"])
             self.cache_probe_calls = int(data.get("cache_probe_calls", 0))
             self.lifecycle_calls = int(data.get("lifecycle_calls", 0))
@@ -172,7 +177,7 @@ class BudgetLedger:
 
     def record_chat_call(self, is_probe: bool = False) -> None:
         if not self.can_call():
-            raise RuntimeError("M5.2 budget exhausted")
+            raise RuntimeError(f"{self.milestone} budget exhausted")
         self.calls_used += 1
         if is_probe:
             self.cache_probe_calls += 1
@@ -186,10 +191,12 @@ class BudgetLedger:
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(
+        pending = self.path.with_suffix(".pending")
+        pending.write_text(
             json.dumps(
                 {
-                    "milestone": "M5.2",
+                    "milestone": self.milestone,
+                    "identity": self.identity,
                     "max_calls": self.max_calls,
                     "max_minutes": self.max_minutes,
                     "calls_used": self.calls_used,
@@ -202,6 +209,8 @@ class BudgetLedger:
             ),
             encoding="utf-8",
         )
+
+        pending.replace(self.path)
 
 
 def _run_prompt_cache_probe(ledger: BudgetLedger, options: dict[str, Any], out_path: Path) -> None:

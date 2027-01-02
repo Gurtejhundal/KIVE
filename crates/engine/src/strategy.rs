@@ -290,6 +290,16 @@ impl Session {
     pub fn requested(&self) -> Strategy {
         self.requested
     }
+    /// Release the idle SQLite handle before moving or replacing a private
+    /// database. Exclusive access prevents a query from re-stashing it.
+    /// Other sessions must be quiesced separately.
+    pub fn release_connection(&mut self) {
+        self.conn_slot
+            .get_mut()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+    }
+
     pub fn memory_stats(&self) -> MemoryStats {
         self.memory.stats()
     }
@@ -644,7 +654,7 @@ mod tests {
         ));
         // Replace cache.sqlite with an incompatible SQLite file at a new inode/FileId.
         // On Windows, SQLite holds the open handle without FILE_SHARE_DELETE, so
-        // external deletion requires closing the Session first (documented limitation);
+        // external deletion requires releasing the idle connection first;
         // Unix permits unlinking while the handle stays open.
         let replacement = tmp.path().join("bad.sqlite");
         let c = rusqlite::Connection::open(&replacement).unwrap();
@@ -685,6 +695,34 @@ mod tests {
                 Response::Unknown { .. }
             ));
         }
+    }
+
+    #[test]
+    fn explicit_release_allows_rename_and_reopen() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("src");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::write(root.join("m.py"), "X = 5\n").unwrap();
+        let db = tmp.path().join("cache.sqlite");
+        let mut s = Session::new(
+            root,
+            Some(db.clone()),
+            QueryOptions::default(),
+            false,
+            Some(Strategy::Persistent),
+        )
+        .unwrap();
+        let req = || Request::InspectFact { symbol: "m.X" };
+        assert!(matches!(
+            s.query(req()).0,
+            Response::Verified { value: 5, .. }
+        ));
+        s.release_connection();
+        s.release_connection();
+        std::fs::rename(&db, tmp.path().join("saved.sqlite")).unwrap();
+        let (r, stats, _) = s.query(req());
+        assert!(matches!(r, Response::Verified { value: 5, .. }));
+        assert_eq!(stats.parses, 1);
     }
 
     #[cfg(windows)]

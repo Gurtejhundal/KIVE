@@ -1,0 +1,38 @@
+{
+  "old_binary_sha256": "c7ef432f75cc796f6b8683b8763e8c20c762e0f92988627eae077cafb24b4a11",
+  "old": {
+    "evidence": [
+      [
+        "x.py",
+        1
+      ],
+      [
+        "x.py",
+        3
+      ]
+    ],
+    "ref": "kDbMPehD-1",
+    "status": "verified",
+    "value": 1800
+  },
+  "new": {
+    "tiered": {
+      "reason": "unsupported or dynamic statement in x.py",
+      "status": "unknown"
+    },
+    "persistent": {
+      "reason": "unsupported or dynamic statement in x.py",
+      "status": "unknown"
+    }
+  },
+  "scopes": [
+    [
+      "python-flat-v2/ts-0.27.3/python-0.25.0/i64-v1",
+      2
+    ],
+    [
+      "python-flat-v3/ts-0.27.3/python-0.25.0/i64-v1",
+      0
+    ]
+  ]
+}

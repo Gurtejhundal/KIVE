@@ -119,6 +119,7 @@ class KiveMcpSession:
         msg, wire_bytes = self.request("tools/call", {"name": name, "arguments": arguments})
         elapsed_ms = (time.perf_counter_ns() - t0) / 1e6
         result = msg["result"]
+        self.last_is_error = result.get("isError", False)
         if "structuredContent" in result and result["structuredContent"] is not None:
             body = result["structuredContent"]
             payload_bytes = len(json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))

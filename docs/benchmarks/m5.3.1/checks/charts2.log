@@ -1,0 +1,18 @@
+test_audit_is_bound_to_current_fact (__main__.Corrections.test_audit_is_bound_to_current_fact) ... ok
+test_credit_and_unobserved_attempts (__main__.Corrections.test_credit_and_unobserved_attempts) ... ok
+test_depth_one_and_deeper_imports (__main__.Corrections.test_depth_one_and_deeper_imports) ... ok
+test_every_span_digest_source_and_location (__main__.Corrections.test_every_span_digest_source_and_location) ... ok
+test_historical_correction (__main__.Corrections.test_historical_correction) ... ok
+test_identity_lock_budget_and_failed_dispatch (__main__.Corrections.test_identity_lock_budget_and_failed_dispatch) ... ok
+test_prior_is_required_and_partial_stale_is_detected (__main__.Corrections.test_prior_is_required_and_partial_stale_is_detected) ... ok
+test_scripted_end_to_end_no_inference (__main__.Corrections.test_scripted_end_to_end_no_inference) ... <repo>\benchmarks\m53\charts.py:174: UserWarning: Attempting to set identical low and high xlims makes transformation singular; automatically expanding.
+  ax.set_xlim(0, max(dv) * 1.16)
+ok
+test_sweep_and_attribution_contracts (__main__.Corrections.test_sweep_and_attribution_contracts) ... ok
+test_unknown_requires_requested_symbol_and_reason (__main__.Corrections.test_unknown_requires_requested_symbol_and_reason) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 20.585s
+
+OK
+Generated 15 M5.3 charts in <repo>\target\tmpcccax5sv\charts

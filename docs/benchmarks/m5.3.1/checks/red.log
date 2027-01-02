@@ -1,0 +1,47 @@
+   Compiling proc-macro2 v1.0.113
+   Compiling windows-sys v0.61.2
+   Compiling quote v1.0.47
+   Compiling serde_core v1.0.230
+   Compiling winapi-util v0.1.11
+   Compiling serde v1.0.230
+   Compiling same-file v1.0.6
+   Compiling serde_json v1.0.158
+   Compiling syn v3.0.14
+   Compiling walkdir v2.5.1
+   Compiling ignore v0.4.35
+   Compiling tempfile v3.27.0
+   Compiling serde_derive v1.0.230
+   Compiling kive-core v0.1.0 (<repo>\crates\engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.46s
+     Running tests\identifier_policy.rs (target\debug\build\kive-core/b76d4c3e14db7c16\out\identifier_policy-b76d4c3e14db7c16.exe)
+
+running 2 tests
+test legacy_policy_cannot_supply_l2_analyses_or_facts ... FAILED
+test identifier_admission_is_consistent_through_edits_and_restarts ... FAILED
+
+failures:
+
+---- legacy_policy_cannot_supply_l2_analyses_or_facts stdout ----
+
+thread 'legacy_policy_cannot_supply_l2_analyses_or_facts' (11808) panicked at crates\engine\tests\identifier_policy.rs:54:5:
+assertion `left != right` failed
+  left: "python-flat-v2/ts-0.27.3/python-0.25.0/i64-v1"
+ right: "python-flat-v2/ts-0.27.3/python-0.25.0/i64-v1"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- identifier_admission_is_consistent_through_edits_and_restarts stdout ----
+
+thread 'identifier_admission_is_consistent_through_edits_and_restarts' (9328) panicked at crates\engine\tests\identifier_policy.rs:32:17:
+Fresh scoped=false: K = 30
+K = 45
+V = K * 60
+
+
+
+failures:
+    identifier_admission_is_consistent_through_edits_and_restarts
+    legacy_policy_cannot_supply_l2_analyses_or_facts
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+error: test failed, to rerun pass `-p kive-core --test identifier_policy`

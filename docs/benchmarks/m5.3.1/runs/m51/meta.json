@@ -1,0 +1,34 @@
+{
+  "kind": "deterministic_engine_sweep_no_llm",
+  "binary": "target/release/kive-mcp.exe",
+  "binary_sha256": "255670de26690290586e28878d4d4ccb085902549bfbe788f6b881e771ba27bc",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.12.6 (tags/v3.12.6:a4a2d2b, Sep  6 2024, 20:11:23) [MSC v.1940 64 bit (AMD64)]",
+  "arms": [
+    "A_native",
+    "B_file_cache",
+    "C_kive_fresh",
+    "D_kive_persistent",
+    "E_kive_memory",
+    "F_kive_minimal_tiered",
+    "G_kive_minimal_inline",
+    "H_kive_minimal_progressive"
+  ],
+  "total_rows": 5992,
+  "unsupported_count": 1,
+  "unsupported": [
+    {
+      "sweep": "source_lines_limit",
+      "label": "realistic_10000",
+      "param_name": "line_count",
+      "param_value": 10000,
+      "reason": "exceeds_max_file_bytes_256kib",
+      "module_count": 2,
+      "total_bytes": 410028,
+      "max_file_bytes": 409972
+    }
+  ],
+  "stale_total": 0,
+  "incorrect_total": 12,
+  "note": "Zero LLM calls. Communication bytes are measured transport/payload bytes, NOT model tokens."
+}

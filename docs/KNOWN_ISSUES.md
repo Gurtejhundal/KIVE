@@ -1,5 +1,7 @@
 # KIVE Known Issues and Limitations
 
+[M5.3.1 corrections and residual risks](benchmarks/m5.3.1/README.md) supersede earlier action items. Windows owners can explicitly release an idle SQLite connection. Shadow lookup indexing preserves both inventories. Historical limitations below still apply to the old datasets.
+
 Do **not** silently alter historical experimental data to hide defects listed here. Fix benchmark defects only in new runs writing to new output directories.
 
 ---
@@ -7,19 +9,22 @@ Do **not** silently alter historical experimental data to hide defects listed he
 | ID | Severity | Status | Component | Summary |
 |---|---|---|---|---|
 | **KI-01** | High (research scope) | Open | Model / Autonomous eval | `qwen2.5-coder:1.5b` scored `0/4` on every arm in M5.3 `autonomous_freeform` (and failed M5.2 Run 1/2) |
-| **KI-02** | Medium (benchmark bug) | Open (fix in M5.4) | `benchmarks/m53/ollama_bench.py:66` | `dep_depth d=1` `chain_syms` bug sent `"settings.MINUTES"` instead of `"m0.V0"` to `B_native_opt_nodigest` |
+| **KI-02** | Medium (benchmark bug) | Fixed locally in M5.3.1 | `benchmarks/m53/ollama_bench.py:66` | `dep_depth d=1` `chain_syms` bug sent `"settings.MINUTES"` instead of `"m0.V0"` to `B_native_opt_nodigest` |
 | **KI-03** | Medium (model ceiling) | Open | `dep_depth` (`d=3`, `d=5`) | `1.5B` model read all correct files (`ev_ok=true`) yet guessed `6` instead of `20`/`48` |
 | **KI-04** | Medium (scope limit) | By design | `crates/engine/src/verifier.rs` | `MAX_DEPTH=48` counts bindings + expression nodes; `depth_20` returns honest `unknown` |
-| **KI-05** | Medium (platform) | Open | `crates/engine/src/store.rs` (`CachedConn`) | Windows reusable SQLite handle blocks external `remove_file`/`rename` while session stays active |
+| **KI-05** | Medium (platform) | Explicit release available | `crates/engine/src/store.rs` (`CachedConn`) | Windows reusable SQLite handle blocks external `remove_file`/`rename` while session stays active |
 | **KI-06** | Medium (scaling) | Open | `crates/engine/src/workspace.rs` | Two directory enumerations per query even under `--scoped` (~`9–12 ms` at `10,000` files) |
 | **KI-07** | Medium (selector) | Negative result | `crates/engine/src/strategy.rs` | M4.1 `--strategy auto` trails fixed `persistent` on held-out seeds (`+8.0%` cumulative in rerun) |
 | **KI-08** | Medium (eval artifact) | Open (note in docs) | `benchmarks/m53/ollama_bench.py` / Ollama | Restarting `kive-mcp` does **not** clear Ollama's KV prefix cache slot |
-| **KI-09** | Low (metadata bug) | Open (fix in M5.4) | `docs/benchmarks/m5.3/data/budget.json` | Hardcoded `"milestone": "M5.2"` label from reused `BudgetLedger` helper |
-| **KI-10** | Low (UX / KV cache) | By design | `crates/mcp/src/server.rs` (`EvidenceRefs`) | Compact `<8b62>-<seq>` handles expire on restart and cost ~6–7 extra uncached KV tokens after restart |
+| **KI-09** | Low (metadata bug) | Fixed locally in M5.3.1 | `docs/benchmarks/m5.3/data/budget.json` | Hardcoded `"milestone": "M5.2"` label from reused `BudgetLedger` helper |
+| **KI-10** | Low | Changed in M5.3.1 | Compact references | 128 random bits plus a session counter. Restart requires a new lookup. The new token cost is unmeasured. |
 | **KI-11** | Low (scope limit) | By design | `crates/engine/src/reader.rs` | `realistic_10000` (`409,972 B`) exceeds default `256 KiB` per-file cap |
 | **KI-12** | Low (security boundary) | By design | Filesystem observation | Two live observations reduce exposure but cannot guarantee atomic snapshots against racing external writes |
 | **KI-13** | Low (write churn) | Open | `Strategy::Persistent` / `Tiered` | `100%` edit churn makes `persistent` `2.41×` slower (`assign=600`) and post-audit `tiered` `+54.3%` slower (`assign=100`) than `fresh`; promotion causes `11–31 ms` p95 spikes |
 | **KI-14** | Low (historical data) | Open | M5.2 Run 1 & Run 2 | Run 1 omitted `prompt_eval_cached_count` (`null`); Run 2 `T10 B` had a spurious `'module.NAME'` `unknown` match |
+| **KI-16** | Critical | Fixed locally | Verifier | Python normalization could hide an ASCII rebind. v3 rejects unsupported identifier tokens in the proof closure and ignores v2 rows. |
+| **KI-17** | High | Future runs repaired | Grading | Wrong, stale, abstained and missing evidence were conflated. Old tool bodies are unavailable. |
+| **KI-18** | High | Future runs repaired | Experiment identity | Exclusive stage directories, observed runtime identity, shared guarded budget and per-attempt logs replace reusable M5.3 destinations. |
 | **KI-15** | Low (historical source) | Missing | M0 finite model | Pre-migration 144-transition Python experiment source is absent from this repo |
 
 ---
@@ -34,7 +39,7 @@ Do **not** silently alter historical experimental data to hide defects listed he
 - **KI-02 — M5.3 `dep_depth d=1` `chain_syms` benchmark defect:**
   - *Affected:* [benchmarks/m53/ollama_bench.py](../benchmarks/m53/ollama_bench.py#L66) (`if dep_depth > 1 and sym.startswith("m")` should check `sym.startswith("m")`, not `dep_depth > 1`).
   - *Impact:* At `d=1` only (`2` rows), `B_native_opt_nodigest` queried `["m1.V1", "settings.MINUTES"]` instead of `["m1.V1", "m0.V0"]`, yielding `ev_ok=false`, `final_value=null`. Those rows are excluded from paired `d=1` CIs (`n=13` uses clean `continuity_200L` + `multi_size`). `d=3` and `d=5` were **not** affected.
-  - *Next step:* Fix the condition in M5.4 before re-running; leave archived M5.3 raw JSONL untouched.
+  - *Next step:* Import-based routing now passes scripted checks. Historical rows 68 and 75 remain excluded.
 
 - **KI-03 — `1.5B` multi-hop arithmetic failure (`dep_depth d=3, d=5`):**
   - *Impact:* `B_native_opt_nodigest` read every `m{i}.V{i}` (`ev_ok=true`) on all 4 rows (`d=3`: expected `20`; `d=5`: expected `48`) but generated `6` on every row.
@@ -57,12 +62,12 @@ Do **not** silently alter historical experimental data to hide defects listed he
   - *Next step:* Keep `--strategy auto` experimental and untuned on held-out seeds.
 
 - **KI-08 — Warm Ollama KV prefix cache across `kive-mcp` restarts:**
-  - *Details:* In M5.3 `repeat_session`, restarting the `kive-mcp` child process did **not** reset Ollama's server-side KV cache slot. On `restart`, `C_kive_inline_full` re-hit `edit_45`'s prefix (`45.0` uncached tok) while `E_kive_compact` shifted slightly (`19.0 -> 25.5` uncached tok) because its random 48-bit session prefix rotated.
-  - *Next step:* Use unique nonces or explicit KV cache clearing in M5.4 when isolating cold vs warm LLM prefix caching.
+  - *Details:* In M5.3 `repeat_session`, restarting the `kive-mcp` child process did **not** reset Ollama's server-side KV cache slot. On `restart`, `C_kive_inline_full` re-hit `edit_45`'s prefix (`45.0` uncached tok) while `E_kive_compact` shifted slightly (`19.0 -> 25.5` uncached tok) alongside rotation of its old short prefix. Causality was not isolated.
+  - *Next step:* Use validated reset and priming controls. A nonce alone establishes neither condition.
 
 - **KI-09 — M5.3 `budget.json` `"milestone": "M5.2"` label:**
   - *Affected:* [docs/benchmarks/m5.3/data/budget.json](benchmarks/m5.3/data/budget.json) (records M5.3's `331/500` calls, `499.9 s`, but reused `m52.runner.BudgetLedger` which hardcoded `"milestone": "M5.2"`).
-  - *Next step:* Parameterize `milestone` on `BudgetLedger` in M5.4; do not rewrite historical `budget.json`.
+  - *Next step:* M5.3.1 passes a milestone and identity. The old budget is unchanged.
 
 - **KI-10 — Compact handle restart expiry & rotation overhead:**
   - *Details:* Deliberate safety boundary — handles live only in memory per server session (`MAX_EVIDENCE_REFS=256`, FIFO eviction). After restart, callers re-query `op="f"`.

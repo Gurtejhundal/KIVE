@@ -49,10 +49,20 @@ pub fn field<'a>(node: Node<'a>, name: &str) -> Result<Node<'a>, String> {
 
 // Check the full subtree, including unrelated assignments. For example,
 // OTHER = (MINUTES := 45) can change a binding used by the requested fact.
-fn static_rhs(node: Node) -> bool {
+// Python normalizes identifiers before binding them. Comparing raw non-ASCII
+// spellings could hide a rebind of an ASCII name. Keep the whole participating
+// module inside the flat policy, without filtering comment or string bytes.
+fn binding_name(name: &str) -> bool {
+    identifier(name) && name != "__debug__"
+}
+
+fn static_rhs(source: &str, node: Node) -> bool {
     let mut cursor = node.walk();
     loop {
         let current = cursor.node();
+        if current.kind() == "identifier" && !identifier(text(source, current)) {
+            return false;
+        }
         if current.is_named()
             && !matches!(
                 current.kind(),
@@ -154,7 +164,7 @@ impl Analysis {
                     return Ok(());
                 }
                 let rhs = field(assignment, "right")?;
-                if !static_rhs(rhs) {
+                if !binding_name(text(source, left)) || !static_rhs(source, rhs) {
                     self.static_module = false;
                 }
                 (
@@ -176,7 +186,11 @@ impl Analysis {
                 } else {
                     (text(source, import), text(source, import))
                 };
-                if node.named_child_count() != 2 || !identifier(module) || !identifier(target) {
+                if node.named_child_count() != 2
+                    || !identifier(module)
+                    || !identifier(target)
+                    || !binding_name(local)
+                {
                     self.static_module = false;
                     return Ok(());
                 }

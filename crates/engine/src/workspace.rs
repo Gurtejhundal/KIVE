@@ -149,6 +149,10 @@ pub fn identifier(name: &str) -> bool {
 pub struct Inventory<'a> {
     root: &'a Path,
     entries: Vec<String>,
+    // Lazily index only possible shadows, once per Windows observation.
+    // Retain exact spellings, including distinct case variants.
+    #[cfg(windows)]
+    shadows: Option<BTreeMap<String, Vec<usize>>>,
     ignore: ignore::gitignore::Gitignore,
     total: usize,
     modules: usize,
@@ -181,6 +185,8 @@ impl<'a> Inventory<'a> {
         Ok(Self {
             root,
             entries,
+            #[cfg(windows)]
+            shadows: None,
             ignore,
             total: 0,
             modules: 0,
@@ -225,30 +231,32 @@ impl<'a> Inventory<'a> {
             return Ok(None);
         }
         let source = self.source(&name, stats)?;
-        let has_dir_conflict = {
+        if source.is_some() {
             #[cfg(windows)]
-            {
-                self.entries.iter().any(|s| s.eq_ignore_ascii_case(module))
-            }
-            #[cfg(not(windows))]
-            {
-                self.entries
-                    .binary_search_by(|s| s.as_str().cmp(module))
-                    .is_ok()
-            }
-        };
-        if source.is_some() && has_dir_conflict {
-            #[cfg(windows)]
-            let names: Vec<String> = self
-                .entries
-                .iter()
-                .filter(|s| s.eq_ignore_ascii_case(module))
+            let indices = self
+                .shadows
+                .get_or_insert_with(|| {
+                    let mut shadows = BTreeMap::<String, Vec<usize>>::new();
+                    for (i, entry) in self.entries.iter().enumerate() {
+                        if identifier(entry) {
+                            shadows
+                                .entry(entry.to_ascii_lowercase())
+                                .or_default()
+                                .push(i);
+                        }
+                    }
+                    shadows
+                })
+                .get(&module.to_ascii_lowercase())
                 .cloned()
-                .collect();
+                .unwrap_or_default();
             #[cfg(not(windows))]
-            let names = vec![module.to_owned()];
-            for entry_name in names {
-                let other = self.metadata(&entry_name, &mut stats.io)?;
+            let indices = self
+                .entries
+                .binary_search_by(|s| s.as_str().cmp(module))
+                .ok();
+            for &i in indices.as_slice() {
+                let other = self.metadata(&self.entries[i], &mut stats.io)?;
                 if other.is_dir() || is_link(&other) {
                     return Err(format!("ambiguous module: {module}"));
                 }

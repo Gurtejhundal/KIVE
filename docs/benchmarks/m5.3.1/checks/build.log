@@ -1,0 +1,4 @@
+   Compiling kive-core v0.1.0 (<repo>\crates\engine)
+   Compiling kive-mcp v0.1.0 (<repo>\crates\mcp)
+   Compiling kive-cli v0.1.0 (<repo>\crates\cli)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.31s

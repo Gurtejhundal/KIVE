@@ -1,0 +1,82 @@
+[
+  {
+    "mode": "fresh",
+    "scoped": false,
+    "collision_rejected": 5,
+    "verified": 500,
+    "expired": 498,
+    "unknown": 500
+  },
+  {
+    "mode": "fresh",
+    "scoped": true,
+    "collision_rejected": 5,
+    "verified": 500,
+    "expired": 498,
+    "unknown": 500
+  },
+  {
+    "mode": "persistent",
+    "scoped": false,
+    "collision_rejected": 5,
+    "verified": 500,
+    "expired": 498,
+    "unknown": 500
+  },
+  {
+    "mode": "persistent",
+    "scoped": true,
+    "collision_rejected": 5,
+    "verified": 500,
+    "expired": 498,
+    "unknown": 500
+  },
+  {
+    "mode": "memory",
+    "scoped": false,
+    "collision_rejected": 5,
+    "verified": 500,
+    "expired": 498,
+    "unknown": 500
+  },
+  {
+    "mode": "memory",
+    "scoped": true,
+    "collision_rejected": 5,
+    "verified": 500,
+    "expired": 498,
+    "unknown": 500
+  },
+  {
+    "mode": "tiered",
+    "scoped": false,
+    "collision_rejected": 5,
+    "verified": 500,
+    "expired": 498,
+    "unknown": 500
+  },
+  {
+    "mode": "tiered",
+    "scoped": true,
+    "collision_rejected": 5,
+    "verified": 500,
+    "expired": 498,
+    "unknown": 500
+  },
+  {
+    "mode": "auto",
+    "scoped": false,
+    "collision_rejected": 5,
+    "verified": 500,
+    "expired": 498,
+    "unknown": 500
+  },
+  {
+    "mode": "auto",
+    "scoped": true,
+    "collision_rejected": 5,
+    "verified": 500,
+    "expired": 498,
+    "unknown": 500
+  }
+]

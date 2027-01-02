@@ -1,0 +1,13 @@
+=== REALISTIC SIZE SWEEP (NO LLM) ===
+  L=  10 | full=   719B (tr=False) | locate= 426B (0.67ms) | kive_in= 814B (2.75ms) | kive_ans= 76B | kive_prog= 890B
+  L=  50 | full=  2206B (tr=False) | locate= 428B (0.81ms) | kive_in= 816B (3.27ms) | kive_ans= 76B | kive_prog= 892B
+  L= 100 | full=  3738B (tr=False) | locate= 430B (0.96ms) | kive_in= 818B (3.71ms) | kive_ans= 76B | kive_prog= 894B
+  L= 200 | full=  6803B (tr=False) | locate= 430B (1.72ms) | kive_in= 818B (4.75ms) | kive_ans= 76B | kive_prog= 894B
+  L= 500 | full= 16002B (tr=False) | locate= 430B (3.05ms) | kive_in= 820B (7.16ms) | kive_ans= 76B | kive_prog= 896B
+  L=1000 | full= 31332B (tr=False) | locate= 432B (9.16ms) | kive_in= 822B (12.43ms) | kive_ans= 76B | kive_prog= 898B
+  L=2000 | full= 34621B (tr=True) | locate= 432B (10.49ms) | kive_in= 822B (27.39ms) | kive_ans= 76B | kive_prog= 898B
+=== REALISTIC DEPTH SWEEP (NO LLM) ===
+  d= 1 | locate= 2 calls   353B (2.95ms) | kive_in=1 call  726B (3.80ms) | kive_ans= 73B
+  d= 3 | locate= 4 calls   761B (5.57ms) | kive_in=1 call 1589B (3.73ms) | kive_ans= 74B
+  d= 5 | locate= 6 calls  1175B (6.49ms) | kive_in=1 call 2455B (4.43ms) | kive_ans= 74B
+  d=10 | locate=11 calls  2195B (10.29ms) | kive_in=1 call 4609B (8.01ms) | kive_ans= 75B

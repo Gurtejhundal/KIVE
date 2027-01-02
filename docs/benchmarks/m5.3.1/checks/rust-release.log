@@ -1,0 +1,154 @@
+   Compiling once_cell v1.21.4
+   Compiling fastrand v2.5.0
+   Compiling tempfile v3.27.0
+   Compiling kive-contracts v0.1.0 (<repo>\crates\contracts)
+   Compiling kive-mcp v0.1.0 (<repo>\crates\mcp)
+   Compiling kive-cli v0.1.0 (<repo>\crates\cli)
+   Compiling kive-core v0.1.0 (<repo>\crates\engine)
+    Finished `release` profile [optimized] target(s) in 16.54s
+     Running unittests src\main.rs (target\release\build\kive-cli/88cc02820e93cd31\out\kive-88cc02820e93cd31.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\m1.rs (target\release\build\kive-cli/43ddc97b588b060e\out\m1-43ddc97b588b060e.exe)
+
+running 12 tests
+test earlier_bindings_import_alias_and_precedence ... ok
+test hours_walkthrough ... ok
+test budget_includes_proof_and_final_newline ... ok
+test ignores_private_files_and_rejects_path_queries ... ok
+test bounded_file_depth_and_traversal ... ok
+test missing_module_missing_binding_and_cycle ... ok
+test payment_depth_and_exact_source ... ok
+test never_executes_or_imports_python ... ok
+test timeout_has_complete_current_evidence ... ok
+test ranking_lists_competing_candidates ... ok
+test rejects_invalid_unsupported_and_ambiguous_bindings ... ok
+test rejects_link_escape ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.67s
+
+     Running tests\m2.rs (target\release\build\kive-cli/bb45a78279f4c0df\out\m2-bb45a78279f4c0df.exe)
+
+running 10 tests
+restart -> 1800 {"arithmetic":0,"changed_modules":[],"evaluated_facts":0,"files_read":8,"io":{"binding_visits":3,"control_bytes":42,"control_reads":2,"discovery_visits":0,"entries":8,"hashed_bytes":266,"hashes":4,"hits":7,"invalidated":0,"lookups":7,"metadata":42,"misses":0,"opens":10,"revalidated":3,"scans":2,"scoped":false,"source_bytes":532,"sql_row_changes":0,"sql_selects":8,"validation_bytes":266,"validation_reads":4},"parses":0,"retries":0,"reused_facts":3}
+theme -> 1800 {"arithmetic":0,"changed_modules":["settings"],"evaluated_facts":0,"files_read":8,"io":{"binding_visits":3,"control_bytes":42,"control_reads":2,"discovery_visits":0,"entries":8,"hashed_bytes":267,"hashes":4,"hits":6,"invalidated":3,"lookups":7,"metadata":42,"misses":1,"opens":10,"revalidated":3,"scans":2,"scoped":false,"source_bytes":534,"sql_row_changes":12,"sql_selects":8,"validation_bytes":267,"validation_reads":4},"parses":1,"retries":0,"reused_facts":3}
+test import_replacement_deletion_and_revert ... ok
+test ordered_inputs_and_unqueried_dependents ... ok
+test cache_partition_and_reset ... ok
+comment -> 1800 {"arithmetic":0,"changed_modules":["settings"],"evaluated_facts":0,"files_read":8,"io":{"binding_visits":3,"control_bytes":42,"control_reads":2,"discovery_visits":0,"entries":8,"hashed_bytes":274,"hashes":4,"hits":6,"invalidated":3,"lookups":7,"metadata":42,"misses":1,"opens":10,"revalidated":3,"scans":2,"scoped":false,"source_bytes":548,"sql_row_changes":12,"sql_selects":8,"validation_bytes":274,"validation_reads":4},"parses":1,"retries":0,"reused_facts":3}
+
+running 1 test
+value -> 2700 {"arithmetic":1,"changed_modules":["settings"],"evaluated_facts":3,"files_read":8,"io":{"binding_visits":3,"control_bytes":42,"control_reads":2,"discovery_visits":0,"entries":8,"hashed_bytes":266,"hashes":4,"hits":6,"invalidated":3,"lookups":7,"metadata":42,"misses":1,"opens":10,"revalidated":3,"scans":2,"scoped":false,"source_bytes":532,"sql_row_changes":12,"sql_selects":8,"validation_bytes":266,"validation_reads":4},"parses":1,"retries":0,"reused_facts":0}
+test process_exit_leaves_no_partial_publication ... ok
+test rollback_on_interrupted_publish_and_corrupt_cache ... ok
+equivalent -> 1800 {"arithmetic":1,"changed_modules":["settings"],"evaluated_facts":1,"files_read":8,"io":{"binding_visits":3,"control_bytes":42,"control_reads":2,"discovery_visits":0,"entries":8,"hashed_bytes":271,"hashes":4,"hits":6,"invalidated":3,"lookups":7,"metadata":42,"misses":1,"opens":10,"revalidated":3,"scans":2,"scoped":false,"source_bytes":542,"sql_row_changes":12,"sql_selects":8,"validation_bytes":271,"validation_reads":4},"parses":1,"retries":0,"reused_facts":2}
+test independent_edits_refresh_evidence_and_cut_off_arithmetic ... ok
+test simultaneous_writers_serialize_refresh ... ok
+test source_index_reuse_missed_events_and_new_conflicts ... ok
+test syntax_failure_and_corrupt_analysis_never_return_prior_values ... ok
+seed=5368945, 100 edits, 60 verified, 40 unknown; reads, parses, reused, evaluated, arithmetic: warm=[980, 110, 113, 67, 30], fresh=[980, 490, 0, 180, 70]
+test seeded_mixed_edits ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.00s
+
+     Running tests\m4.rs (target\release\build\kive-cli/1b4e2cef15d441d0\out\m4-1b4e2cef15d441d0.exe)
+
+running 7 tests
+test hard_links_cannot_import_external_bytes_or_redirect_sqlite_writes ... ok
+test diamond_is_read_twice_per_module_and_unseen_rows_survive ... ok
+test negative_candidates_and_exclusions_are_rechecked ... ok
+test scoped_rollback_and_checksum_failure_do_not_serve_old_proofs ... ok
+test scoped_scope_is_explicit_and_does_not_change_default ... ok
+test duplicate_references_match_full_and_persistent_at_visit_boundary ... ok
+test scoped_rebind_relocate_delete_and_recover ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+     Running tests\m41.rs (target\release\build\kive-cli/ec62f870b60c3423\out\m41-ec62f870b60c3423.exe)
+
+running 6 tests
+test required_database_failure_is_never_retried_as_fresh ... ok
+test cold_then_repeat_then_new_session ... ok
+test concurrent_history_never_replaces_verification ... ok
+test scope_is_invariant_and_search_always_full ... ok
+test switch_policies_rebind_and_refresh_evidence ... ok
+test legacy_and_explicit_cli_policies ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running unittests src\lib.rs (target\release\build\kive-contracts/17ddda154d975de3\out\kive_contracts-17ddda154d975de3.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\release\build\kive-core/5ab1977340e2e278\out\kive_core-5ab1977340e2e278.exe)
+
+running 9 tests
+test strategy::tests::corrupt_and_missing_history_never_select_sqlite ... ok
+test memory::tests::isolates_workspace_and_digest_and_evicts_lru ... ok
+test strategy::tests::execute_plan_honors_planned_strategy_after_history_changes ... ok
+test strategy::tests::stable_expensive_queries_enter_and_changes_reset ... ok
+test strategy::tests::memory_strategy_detects_edits_deletions_and_ignores_db ... ok
+test strategy::tests::explicit_release_allows_rename_and_reopen ... ok
+test strategy::tests::windows_case_insensitive_dir_conflict_detected_in_scoped_mode ... ok
+test strategy::tests::branch_switch_isolates_history_and_db_replacement_drops_cached_conn ... ok
+test strategy::tests::tiered_skips_db_for_cheap_queries_and_persists_expensive_once ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests\identifier_policy.rs (target\release\build\kive-core/fe8d4808311bad84\out\identifier_policy-fe8d4808311bad84.exe)
+
+running 2 tests
+test legacy_policy_cannot_supply_l2_analyses_or_facts ... ok
+test identifier_admission_is_consistent_through_edits_and_restarts ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+
+     Running unittests src\main.rs (target\release\build\kive-mcp/ec9d4933b0e7c609\out\kive_mcp-ec9d4933b0e7c609.exe)
+
+running 2 tests
+test server::tests::prefix_preserves_high_bits_and_sequence_fails_closed ... ok
+test server::tests::independent_sessions_do_not_alias_evidence_references ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\m3.rs (target\release\build\kive-mcp/0c3645a6b7126fca\out\m3-0c3645a6b7126fca.exe)
+
+running 15 tests
+kive-mcp startup error: --evidence-mode compact/compact-source requires --minimal
+test compact_mode_preserves_evidence_and_reduces_payload_bytes ... ok
+test auto_fresh_bypasses_writer_lock_and_runs_concurrently ... ok
+test detects_modified_renamed_and_deleted_dependencies ... ok
+test compact_and_compact_source_modes_audit_recovery_and_invalidation ... ok
+test context_budgets_and_startup_isolation ... ok
+test initialization_discovery_and_read_only_surface ... ok
+test handles_concurrent_requests_and_malformed_inputs ... ok
+test matches_core_engine_and_exact_evidence ... ok
+test minimal_mode_single_tool_progressive_evidence_and_stale_ref_rejection ... ok
+test persists_across_restart_and_exposes_provenance_without_cached_values ... ok
+test minimal_inline_evidence_eviction_concurrency_and_cancel_code ... ok
+test supports_modern_discover_protocol_2026_07_28 ... ok
+test rejects_link_escape_over_mcp ... ok
+mcp seed=5368945, 100 edits, 60 verified, 40 unknown; reads, parses, reused, evaluated, arithmetic: warm=[980, 110, 113, 67, 30], fresh=[980, 490, 0, 180, 70]
+test seeded_mixed_edits_mcp_matches_fresh_and_oracle ... ok
+test compact_seeded_mixed_edits_100_and_1100 ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.66s
+
+   Doc-tests kive_contracts
+
+running 1 test
+test crates\contracts\src\lib.rs - Answer::value (line 49) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.29s
+
+   Doc-tests kive_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,23 @@
+Using Python 3.12.6 environment at: <work>\venv
+Resolved 11 packages in 941ms
+Downloading fonttools (2.8MiB)
+Downloading pillow (6.9MiB)
+Downloading matplotlib (8.9MiB)
+Downloading numpy (13.4MiB)
+ Downloaded pillow
+ Downloaded fonttools
+ Downloaded matplotlib
+ Downloaded numpy
+Prepared 11 packages in 6.85s
+Installed 11 packages in 2.45s
+ + contourpy==1.4.0
+ + cycler==0.12.1
+ + fonttools==4.69.1
+ + kiwisolver==1.5.1
+ + matplotlib==3.11.2
+ + numpy==2.6.0
+ + packaging==26.4
+ + pillow==13.0.0
+ + pyparsing==3.3.4
+ + python-dateutil==4.0.0
+ + tzdata==2026.6

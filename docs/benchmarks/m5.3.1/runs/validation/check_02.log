@@ -1,0 +1,77 @@
+{
+  "client_sdk": "python mcp 2.4.1",
+  "os": "nt",
+  "checks": [
+    "init_and_tool_discovery",
+    "provenance_before_db_no_create",
+    "find_source_cli_parity",
+    "inspect_fact_initial_and_cli_parity",
+    "mcp_to_cli_sqlite_reuse",
+    "provenance_edges_no_cached_value",
+    "context_budget_enforcement",
+    "structured_protocol_errors",
+    "persistent_reuse_after_restart",
+    "detect_source_modification_and_cli_parity",
+    "concurrent_requests",
+    "renamed_and_deleted_dependencies",
+    "default_sanitized_env_restart_reuse",
+    "windows_sid_reuse_sanitized_environment"
+  ],
+  "windows_userdomain_in_default_mcp_env": false,
+  "server_name": "kive-mcp",
+  "server_version": "0.1.0",
+  "negotiated_protocol_version": "2025-11-25",
+  "discovered_tools": [
+    "find_source",
+    "inspect_fact",
+    "inspect_provenance"
+  ],
+  "initial_fact": {
+    "value": 1800,
+    "parses": 0,
+    "arithmetic": 1,
+    "evidence_count": 3
+  },
+  "restart_reuse": {
+    "arithmetic": 0,
+    "changed_modules": [],
+    "evaluated_facts": 0,
+    "files_read": 4,
+    "io": {
+      "binding_visits": 3,
+      "control_bytes": 42,
+      "control_reads": 2,
+      "discovery_visits": 3,
+      "entries": 8,
+      "hashed_bytes": 84,
+      "hashes": 2,
+      "hits": 5,
+      "invalidated": 0,
+      "lookups": 5,
+      "metadata": 30,
+      "misses": 0,
+      "opens": 6,
+      "revalidated": 3,
+      "scans": 2,
+      "scoped": true,
+      "source_bytes": 168,
+      "sql_row_changes": 0,
+      "sql_selects": 7,
+      "validation_bytes": 84,
+      "validation_reads": 2
+    },
+    "parses": 0,
+    "retries": 0,
+    "reused_facts": 3
+  },
+  "modified_fact": {
+    "value": 2700,
+    "line": 2,
+    "changed_modules": [
+      "settings"
+    ],
+    "parses": 1,
+    "arithmetic": 1
+  },
+  "windows_default_env_cli_parses": 2
+}

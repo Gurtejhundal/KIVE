@@ -1,0 +1,10 @@
+   Compiling kive-core v0.1.0 (<repo>\crates\engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.97s
+     Running tests\identifier_policy.rs (target\debug\build\kive-core/b76d4c3e14db7c16\out\identifier_policy-b76d4c3e14db7c16.exe)
+
+running 2 tests
+test legacy_policy_cannot_supply_l2_analyses_or_facts ... ok
+test identifier_admission_is_consistent_through_edits_and_restarts ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.88s
+

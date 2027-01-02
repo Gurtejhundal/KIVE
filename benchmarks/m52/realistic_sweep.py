@@ -7,6 +7,7 @@ Bytes are measured transport/payload bytes, NOT model token counts.
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import tempfile
@@ -24,7 +25,9 @@ import workloads as wl
 
 
 def main() -> None:
-    out = REPO_ROOT / "target" / "m52-realistic-sweep.json"
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", type=Path)
+    out = parser.parse_args().out or REPO_ROOT / "target" / "m52-realistic-sweep.json"
     sizes = (10, 50, 100, 200, 500, 1000, 2000)
     size_rows = []
     for lines in sizes:
@@ -99,7 +102,8 @@ def main() -> None:
             "kive_ans_only_ms": round(ms_ans, 3),
         })
 
-    out.write_text(json.dumps({"note": "Zero LLM calls. Payload bytes are NOT model tokens.", "sizes": size_rows, "depths": depth_rows}, indent=2), encoding="utf-8")
+    with out.open("x", encoding="utf-8") as sink:
+        sink.write(json.dumps({"note": "Zero LLM calls. Payload bytes are NOT model tokens.", "sizes": size_rows, "depths": depth_rows}, indent=2))
     print("=== REALISTIC SIZE SWEEP (NO LLM) ===")
     for r in size_rows:
         print(f"  L={r['lines']:4d} | full={r['full_file_bytes']:6d}B (tr={r['full_file_truncated']}) | locate={r['locate_symbol_bytes']:4d}B ({r['locate_symbol_ms']:.2f}ms) | kive_in={r['kive_inline_ev_bytes']:4d}B ({r['kive_inline_ev_ms']:.2f}ms) | kive_ans={r['kive_ans_only_bytes']:3d}B | kive_prog={r['kive_prog_ev_bytes']:4d}B")

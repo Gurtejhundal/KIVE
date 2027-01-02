@@ -1,0 +1,15 @@
+CLI auto 1800 cold_start
+2025-11-25 ['find_source', 'inspect_fact', 'inspect_provenance']
+cold fresh cold_start 1800 parses 2 reuse 0
+repeat fresh unstable_or_unseen_content 1800 parses 2 reuse 0
+expensive-0 fresh compute_cheaper 1800 parses 2 reuse 0
+expensive-1 fresh unstable_or_unseen_content 1800 parses 2 reuse 0
+expensive-2 persistent stable_parse_savings 1800 parses 2 reuse 0
+expensive-3 persistent stable_parse_savings 1800 parses 0 reuse 3
+expensive-4 persistent stable_parse_savings 1800 parses 0 reuse 3
+edited persistent stable_parse_savings 2700 parses 1 reuse 0
+after-edit fresh unstable_or_unseen_content 2700 parses 2 reuse 0
+deleted fresh unstable_or_unseen_content Unknown parses 1 reuse 0
+restored fresh unstable_or_unseen_content 2100 parses 2 reuse 0
+restart fresh cold_start 2100 parses 2 reuse 0
+required persistent fixed 2100 parses 1 reuse 0
